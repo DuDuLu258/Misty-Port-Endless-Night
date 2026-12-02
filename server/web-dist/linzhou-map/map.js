@@ -77,11 +77,11 @@ async function submitAction(text) {
 }
 
 function sceneAction(scene) {
-  return (
-    "我现在动身前往" +
-    scene.name +
-    "。请交代我是否抵达，只有真正到达时才切换当前场景。"
-  );
+  // P0：不再把"是否抵达"交给叙事模型裁量。
+  // 旧文案是「…请交代我是否抵达，只有真正到达时才切换当前场景。」——既把
+  // 决定权让了出去，又因为含"是否"被意图系统判成问句。现在只声明出发意图，
+  // 抵达由服务端 sceneGate 与 resolver 决定，是问句以外的纯行动陈述。
+  return "我现在动身前往" + scene.name + "。";
 }
 
 function paintMap() {
@@ -125,7 +125,10 @@ function paintMap() {
     const permitted =
       !scene.requires || sceneState.completed.has(scene.requires);
     const control = button(
-      scene.name + (here ? " · 当前" : permitted ? " →" : " · 待发现"),
+      // P0：未解锁的地点不再显示名字——旧文案「西埠三号仓 · 待发现」等于
+      // 把目标直接告诉玩家，玩家照着打字就能绕过按钮的 disabled。
+      (permitted ? scene.name : "？？？") +
+        (here ? " · 当前" : permitted ? " →" : " · 待发现"),
       async () => {
         if (control.disabled) return;
         control.disabled = true;

@@ -1,0 +1,154 @@
+/**
+ * 临州地图的**服务端**真相源（P0 整改）。
+ *
+ * 背景：整改前，地点与解锁条件只写在 `web-dist/linzhou-map/places.js` 里，
+ * 而且只用来给按钮加 `disabled`。服务端与插件完全不知道它们的存在，所以玩家
+ * 手打一句「我去西埠三号仓」即可绕过；叙事模型发 `scene.set` 时也没有任何
+ * 校验（resolver 只做同场景去重）。
+ *
+ * 这里把「有哪些场景 / 别名 / 解锁前置 / 锁住时怎么解释」收敛成一份数据：
+ *  - `core-quest` 用它计算本回合 `sceneGate`（known / allowed）；
+ *  - `scene-stage/resolver` 用 `sceneGate` 做落库前硬校验。
+ *
+ * 前端 `places.js` 是它的 UI 镜像（前端只能读 plugin-data，读不到这里）。
+ * P0 阶段不再引入世界数据通道，先把权威搬回服务端；后续可平滑迁移到
+ * `data/places.yaml`，届时只需替换本文件的导出。
+ */
+
+/**
+ * @typedef {{
+ *   id: string,
+ *   name: string,
+ *   aliases: readonly string[],
+ *   unlockAfter: readonly string[],
+ *   lockedHint?: string,
+ * }} PlaceScene
+ */
+
+/** @type {readonly PlaceScene[]} */
+export const placeScenes = [
+  {
+    id: "editorial",
+    name: "值夜编辑室",
+    aliases: ["临州晚报", "报馆", "排字房", "排字间", "编辑室", "值夜编辑室"],
+    unlockAfter: [],
+  },
+  {
+    id: "backstage",
+    name: "百乐门后台",
+    aliases: ["百乐门后台", "百乐门侧门", "后台化妆间", "后台"],
+    unlockAfter: [],
+  },
+  {
+    id: "dance-floor",
+    name: "百乐门舞厅",
+    aliases: ["百乐门舞厅", "百乐门正厅", "乐池", "舞厅", "百乐门"],
+    unlockAfter: [],
+  },
+  {
+    id: "police-desk",
+    name: "巡捕房",
+    aliases: ["巡捕房", "探长办公室", "探长室", "报失登记处"],
+    unlockAfter: ["follow-first-lead"],
+    lockedHint: "还没有定下先查哪条线索，贸然去巡捕房说不清来意。",
+  },
+  {
+    id: "ferry",
+    name: "西埠渡口",
+    aliases: ["西埠渡口", "西埠码头", "西埠栈桥", "西埠渡船", "渡口"],
+    unlockAfter: ["learn-warehouse-number"],
+    lockedHint: "还不知道票边三角孔指的是哪个仓，去了西埠也无从问起。",
+  },
+  {
+    id: "warehouse",
+    name: "西埠三号仓",
+    aliases: ["西埠三号仓", "三号仓", "3号仓", "第三仓"],
+    unlockAfter: ["learn-warehouse-number"],
+    lockedHint: "还不知道票边三角孔指的是哪个仓，找不到要去的仓门。",
+  },
+  {
+    id: "repair-shed",
+    name: "江边修船棚",
+    aliases: ["江边修船棚", "修船棚", "修船铺"],
+    unlockAfter: ["find-missing-clerk"],
+    lockedHint: "还没有人亲眼见周砚生往江边走，无从找起。",
+  },
+];
+
+const NORMALIZE = /[\s·・,，。、:：;；!！?？"'“”‘’()（）【】\[\]]/gu;
+
+/** @param {unknown} text */
+export function normalizeSceneText(text) {
+  return String(text ?? "")
+    .normalize("NFKC")
+    .replace(NORMALIZE, "")
+    .toLowerCase();
+}
+
+/** @param {string} id */
+export function sceneById(id) {
+  return placeScenes.find((scene) => scene.id === id) ?? null;
+}
+
+/**
+ * 从一段自由文本里找出最长匹配的已知场景。
+ * 最长匹配优先，避免「后台」抢走「百乐门后台」之外的更长别名。
+ *
+ * @param {unknown} text
+ * @returns {PlaceScene | null}
+ */
+export function matchPlaceScene(text) {
+  const wanted = normalizeSceneText(text);
+  if (!wanted) return null;
+  let best = null;
+  let bestLength = 0;
+  for (const scene of placeScenes) {
+    for (const alias of scene.aliases) {
+      const name = normalizeSceneText(alias);
+      if (name.length > bestLength && wanted.includes(name)) {
+        best = scene;
+        bestLength = name.length;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * 本回合允许抵达的场景 id 列表。
+ * 解锁条件只增不减（目标 done 单调），所以"当前所在场景"必然仍在 allowed 内，
+ * 不需要额外读取 scene-stage 的状态（插件数据按插件隔离）。
+ *
+ * @param {ReadonlySet<string>} done
+ */
+export function allowedSceneIds(done) {
+  return placeScenes
+    .filter((scene) => scene.unlockAfter.every((id) => done.has(id)))
+    .map((scene) => scene.id);
+}
+
+/**
+ * 交给 narration 与 resolver 的场景闸门数据。
+ *
+ * @param {ReadonlySet<string>} done
+ */
+export function buildSceneGate(done) {
+  return {
+    known: placeScenes.map((scene) => ({
+      id: scene.id,
+      names: [scene.name, ...scene.aliases],
+    })),
+    allowed: allowedSceneIds(done),
+  };
+}
+
+/**
+ * @param {PlaceScene} scene
+ * @param {ReadonlySet<string>} done
+ */
+export function sceneAccess(scene, done) {
+  const missing = scene.unlockAfter.filter((id) => !done.has(id));
+  return missing.length
+    ? { allowed: false, reason: scene.lockedHint ?? "还没有通往那里的线索。" }
+    : { allowed: true, reason: "" };
+}

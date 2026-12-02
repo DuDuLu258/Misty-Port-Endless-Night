@@ -7,9 +7,55 @@
       "type": "object",
       "required": ["mode", "allowed", "directive"],
       "properties": {
-        "mode": { "enum": ["opening", "chat", "action", "recall"] },
+        "mode": {
+          "enum": [
+            "opening",
+            "chat",
+            "action",
+            "recall",
+            "travel",
+            "travel-blocked"
+          ]
+        },
         "allowed": { "type": "array", "items": { "type": "string" } },
-        "directive": { "type": "string" }
+        "directive": { "type": "string" },
+        "sceneGate": {
+          "type": "object",
+          "required": ["known", "allowed"],
+          "properties": {
+            "known": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "names"],
+                "properties": {
+                  "id": { "type": "string" },
+                  "names": {
+                    "type": "array",
+                    "items": { "type": "string" }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "allowed": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "travel": {
+          "type": "object",
+          "required": ["target", "name", "allowed", "reason"],
+          "properties": {
+            "target": { "type": "string" },
+            "name": { "type": "string" },
+            "allowed": { "type": "boolean" },
+            "reason": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
       },
       "additionalProperties": false
     }

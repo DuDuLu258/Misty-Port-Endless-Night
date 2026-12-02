@@ -1,15 +1,29 @@
+import {
+  buildSceneGate,
+  matchPlaceScene,
+  sceneAccess,
+  sceneById,
+} from "./wugang-places.js";
+
 export const wugangCaseId = "missing-clerk";
 
+// ── 玩家意图词表 ────────────────────────────────────────────────────
+// P0：在原表基础上补齐同义表述。原表过窄，导致"放到 / 摆在 / 剪痕"这类
+// 完全自然的说法不被识别，掉进 chat 分支后得到模板复读。
 const ticket = /船票|票根|渡轮票|渡船票|票据?边|票上|票面|手里.{0,4}票|这张票/u;
 const show =
-  /递|出示|展示|交给|亮出|掏出|拿出|给.{0,8}(?:看|瞧)|请.{0,8}(?:看|瞧)|呈给/u;
+  /递|出示|展示|交给|亮出|掏出|拿出|放到|摆在|搁在|呈给|举到|推给|塞给|给.{0,8}(?:看|瞧)|请.{0,8}(?:看|瞧)|呈给/u;
 const lookFor = /找|问|打听|调[查阅]|查[看找阅]|搜|追|去|摸到|前往|取|翻/u;
 const slip = /底单|装船单|船单|货单|单据|舱单|货运单/u;
 const receipt = /报失|失踪登记|登记时间/u;
 const clerk = /周砚生|理货员|失踪的人/u;
 const ledger = /船运[簿薄]|船运记录|账[本簿]|抄本/u;
 const warehouse = /三号仓|3号仓|第三号仓/u;
-const ask = /问|请|打听|了解|告诉|说说|聊聊/u;
+const ask = /问|请|打听|了解|告诉|说说|聊聊|解释|讲讲/u;
+// 票边记号的各种自然说法："三角孔/剪痕/剪口/缺口/第二个孔"
+// 注意不要收单字"孔"——"面孔"会误命中。
+const markWord =
+  /三角|票孔|小孔|穿孔|孔洞|票边|剪痕|剪口|剪刀口|缺口|记号|仓号|第二个孔/u;
 
 const actionRules = {
   "show-ferry-ticket": (text) =>
@@ -17,8 +31,8 @@ const actionRules = {
     show.test(text) &&
     !/只.{0,4}(?:自己|独自).{0,4}(?:看|检查)/u.test(text),
   "learn-warehouse-number": (text) =>
-    /(?:三角|票孔|小孔|记号|仓号|第二个孔)/u.test(text) &&
-    /问|查|确认|指向|属于|什么意思|是.{0,8}吗/u.test(text),
+    markWord.test(text) &&
+    /问|查|确认|指向|属于|什么意思|是.{0,8}吗|解释|讲讲|弄清/u.test(text),
   "follow-first-lead": (text) =>
     (warehouse.test(text) || /阿鬼/u.test(text)) && lookFor.test(text),
   "obtain-warehouse-slip": (text) =>
@@ -63,9 +77,67 @@ function affirmativeActions(text) {
 
 const recall =
   /之前|上次|当时|先前|曾经|说过|记不记得|记得|答应过|原来说|有没有约|过去的约定|已有的约定|(?:我|我们|咱们).{0,10}(?:口令|暗号)/u;
-const travel =
-  /(?:我|记者)(?:现在|先|立刻|准备)?(?:动身|离开.{0,12})?(?:去|往|前往|返回|回到|走到|来到|进(?:入)?|沿.{0,12}进(?:入)?).{0,18}(?:临州晚报|报馆|百乐门|西埠|三号仓|巡捕房|修船棚|后台|栈桥|排字间|乐池|渡口|夜班码头)/u;
+const travelVerb =
+  /动身|前往|出发|赶到|走到|来到|进入|返回|回到|抵达|到达|去往|往.{0,6}去/u;
+const travelQuestion =
+  /该不该|要不要|是否|能不能|可不可以|去.{0,8}(?:吗|么|呢)|[？?]\s*$/u;
 
+/** 前端地图提交的结构化标记：`【前往:warehouse】…` */
+const travelMarker = /【前往[:：]\s*([\p{L}\p{N}_-]+)\s*】/u;
+
+/**
+ * 解析本轮的移动意图。
+ * 结构化标记优先（由地图按钮生成，确定性）；自由输入再用「动词 + 已知地名」兜底。
+ *
+ * @param {string} message
+ * @param {ReadonlySet<string>} done
+ * @returns {{ target: string, name: string, allowed: boolean, reason: string } | null}
+ */
+function detectTravel(message, done) {
+  const marked = travelMarker.exec(message);
+  if (marked) {
+    const scene = sceneById(marked[1]);
+    if (!scene)
+      return {
+        target: marked[1],
+        name: marked[1],
+        allowed: false,
+        reason: "地图上没有这个地点。",
+      };
+    const access = sceneAccess(scene, done);
+    return {
+      target: scene.id,
+      name: scene.name,
+      allowed: access.allowed,
+      reason: access.reason,
+    };
+  }
+  // 自由输入：问句、假设不当作出发
+  if (travelQuestion.test(message)) return null;
+  if (!travelVerb.test(message)) return null;
+  const scene = matchPlaceScene(message);
+  if (!scene) return null;
+  const access = sceneAccess(scene, done);
+  return {
+    target: scene.id,
+    name: scene.name,
+    allowed: access.allowed,
+    reason: access.reason,
+  };
+}
+
+/**
+ * 计算本回合的意图、授权目标与场景闸门。
+ *
+ * 关键规则（P0）：
+ *  - 移动回合 `allowed` 恒为空 —— 「抵达」不再顺带完成主线目标；
+ *  - 不可达的移动判成 `travel-blocked`，叙事只写受阻，场景不切换；
+ *  - chat 回合追加反重复条款，消灭"同一段话逐字复读"。
+ *
+ * @param {any} quest
+ * @param {unknown} rawMessage
+ * @param {string | undefined} origin
+ */
 export function planInvestigation(quest, rawMessage, origin) {
   const message = String(rawMessage ?? "")
     .normalize("NFKC")
@@ -76,9 +148,13 @@ export function planInvestigation(quest, rawMessage, origin) {
   const done = new Set(
     objectives.filter((objective) => objective.done).map(({ id }) => id),
   );
+
+  const travel = origin === "player" ? detectTravel(message, done) : null;
+
   const allowed = [];
   const permitted = [];
-  if (!quest?.status || quest.status === "active") {
+  // 移动回合不授权任何主线目标：先到一个地方，下一步才开始做事。
+  if (!travel && (!quest?.status || quest.status === "active")) {
     for (const objective of objectives) {
       const { id, text, hintAfter = [], hint = [] } = objective;
       if (
@@ -97,7 +173,9 @@ export function planInvestigation(quest, rawMessage, origin) {
       break;
     }
   }
+
   const promise =
+    !travel &&
     done.has("learn-warehouse-number") &&
     (/^口令\s*:\s*[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ·-]{0,23}$/u.test(
       message,
@@ -105,28 +183,42 @@ export function planInvestigation(quest, rawMessage, origin) {
       actions.some(
         (part) => /船运簿|取簿|口令|暗号/u.test(part) && ask.test(part),
       ));
-  const travelOrReport = actions.some(
-    (part) =>
-      travel.test(part) ||
-      (receipt.test(part) && /顾行舟|巡捕房/u.test(part) && ask.test(part)),
-  );
+  const travelOrReport =
+    !travel &&
+    actions.some(
+      (part) =>
+        /前往|动身|出发|去|往|走到|来到|进入|返回|回到|赶到/u.test(part) ||
+        (receipt.test(part) && /顾行舟|巡捕房/u.test(part) && ask.test(part)),
+    );
   const recalling = actions.some(
     (part) =>
       recall.test(part) && /口令|暗号|约定|船运簿|船票|周砚生|答应/u.test(part),
   );
+
   const mode = opening
     ? "opening"
-    : allowed.length || promise || travelOrReport
-      ? "action"
-      : recalling
-        ? "recall"
-        : "chat";
+    : travel
+      ? travel.allowed
+        ? "travel"
+        : "travel-blocked"
+      : allowed.length || promise || travelOrReport
+        ? "action"
+        : recalling
+          ? "recall"
+          : "chat";
+
   const current = [
     opening
       ? "本轮只写开场。"
       : "只执行本轮玩家原话明确表示的行动。数字、含糊回应、询问和假设不能代替行动。",
-    `本轮允许落实的主线目标：${permitted.length ? permitted.join("；") : "无"}。`,
-    "每轮最多完成一个新的主线目标。后续目标要等玩家下一轮亲自采取相应行动；同一句话里的多个行动也按目标先后顺序逐轮处理。",
+    travel
+      ? travel.allowed
+        ? `本轮玩家前往${travel.name}。只写途中与抵达：路上的环境、抵达时看到和听到的东西、在场人物的反应。不得披露该地点的任何线索，不得完成任何主线目标，不得替玩家触碰、检查或收起现场物品。抵达本身不推进案情，调查留到下一轮由玩家亲自动手。`
+        : `本轮玩家想前往${travel.name}，但尚不可达：${travel.reason}只写玩家受阻、被拦下或自己打消念头的经过；不得切换场景，不得替玩家决定改去别处，也不得披露该地点的任何情报。`
+      : `本轮允许落实的主线目标：${permitted.length ? permitted.join("；") : "无"}。`,
+    travel
+      ? "移动回合不完成任何主线目标。"
+      : "每轮最多完成一个新的主线目标。后续目标要等玩家下一轮亲自采取相应行动；同一句话里的多个行动也按目标先后顺序逐轮处理。",
     !done.has("learn-warehouse-number") &&
     !allowed.includes("learn-warehouse-number")
       ? "本轮不能说出仓号或解释记号含义。出示船票时只描写沈曼看票和发现异常的反应，留待玩家下一轮追问票孔或仓号。"
@@ -138,17 +230,29 @@ export function planInvestigation(quest, rawMessage, origin) {
           .join("；")}。`
       : "玩家还未完成任何主线目标。",
     "允许回应已发生的事实。凡未完成又未获本轮授权的目标，剧情正文不得替玩家去做、完成或透露其结果。不要在回复末尾提前预告下一条主线线索。",
-    mode === "recall"
-      ? "这是对已确认事实或承诺的回顾。按记忆作答，保持人物和场景原状，不能让回顾变成新的剧情事件。"
-      : !done.has("show-ferry-ticket") && !allowed.includes("show-ferry-ticket")
-        ? "旧船票仍由记者持有。沈曼没有看票，不说票孔、仓号、船运簿或口令。"
-        : "通过玩家当前行动和已确认的记录判断局面。",
+    // 反重复条款：只在普通交谈/回顾时施加，动作回合本就会引入新内容。
+    mode === "chat"
+      ? "本轮是同一场景里的交谈。不得复述前面几轮已经说过的解释、事实或句式；玩家重复追问同一件事时，只能给出新的细节、态度或情绪变化、交换条件，或明确指出这件事已经说过并把选择交回玩家。没有新内容可说时用一两句收住，允许冷场、沉默或转开话题。"
+      : mode === "recall"
+        ? "这是对已确认事实或承诺的回顾。按记忆作答，保持人物和场景原状，不能让回顾变成新的剧情事件。同样不得把前面说过的解释再逐字复述一遍。"
+        : !done.has("show-ferry-ticket") && !allowed.includes("show-ferry-ticket")
+          ? "旧船票仍由记者持有。沈曼没有看票，不说票孔、仓号、船运簿或口令。"
+          : "通过玩家当前行动和已确认的记录判断局面。",
     !promise && !allowed.includes("obtain-shipping-ledger")
       ? "本轮不主动提出船运簿与口令约定。玩家询问已确认的口令时可以复述。"
       : "如果有取簿约定，按已经确认的口令或核验方式处理。",
   ];
-  return { mode, allowed, directive: current.join("\n") };
+
+  return {
+    mode,
+    allowed,
+    directive: current.join("\n"),
+    sceneGate: buildSceneGate(done),
+    ...(travel && { travel }),
+  };
 }
+
+// ── 叙事正文侧的完成证据（保持不变，供 restrictCaseUpdates 使用）──────
 
 const narrativeEvidence = {
   "show-ferry-ticket": (text) =>

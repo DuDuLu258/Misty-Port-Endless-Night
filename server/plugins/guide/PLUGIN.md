@@ -79,7 +79,8 @@ Earlier messages and compacted summaries are background for `recap`. Never treat
 - `recap` holds confirmed story facts, and intentions, promises or agreements that the player stated
 - `decision`: one sentence, at most 25 words
 - `prompts`: 3-4 entries, each 3-12 words, in first person or as an imperative. The player sends the text as written
-- Each prompt names a concrete action and its target
+- Each prompt must be a directly executable action phrase: one concrete verb plus one concrete object (e.g. "Hand Shen Man the old ferry ticket", "Ask A Gui which way he last saw Zhou Yansheng go"). Do not write object-less phrases such as "watch her reaction" or "wait until she finishes"
+- Use a concrete action verb (hand, show, ask, take, go, compare, escort, hide, publish…). Do not write phrases whose verb is vague and whose second half is not an action, such as "Put the ticket on the mirror table and watch her reaction"
 - `kind`: write the prompt first, then set `kind` to the type nearest to it. `kind` is a display tag, and two prompts can have the same type:
   - `observe`: observe, confirm, listen, or wait for a reaction
   - `ask`: ask, follow up, or request an explanation

@@ -10,6 +10,7 @@ import {
   makeStageProposal,
 } from "../../lib/stage-data.js";
 import { matchScene } from "../../lib/scene-match.js";
+import { evaluateSceneGate } from "../../lib/scene-gate.js";
 
 /**
  * Resolve the current scene + time of day from a `scene.set` event and
@@ -37,6 +38,27 @@ export default async function handler(ctx) {
         ctx.pluginData.get(STAGE_NS, STAGE_KEY),
       ])
     : [null, null];
+
+  // P0 scene gate: the narrative may only move the player to a scene this turn
+  // authorized. `caseTurn.sceneGate` is produced by the pre-turn investigation
+  // intent runtime; it is absent for other worlds and when upstream skips, and
+  // then the resolver behaves exactly as before.
+  const gate = evaluateSceneGate(
+    ctx.inputs?.caseTurn?.value?.sceneGate,
+    location,
+  );
+  if (!gate.allowed) {
+    return {
+      outcome: "success",
+      value: {
+        skipped: true,
+        rejected: "scene-gate",
+        requested: location,
+        sceneId: gate.sceneId,
+        stage: previous ?? null,
+      },
+    };
+  }
 
   const scenes = Array.isArray(registry?.scenes) ? registry.scenes : [];
   const worldMatch = matchScene(scenes, location);

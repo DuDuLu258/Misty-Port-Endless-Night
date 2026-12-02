@@ -66,6 +66,8 @@ export const places = [
         name: "巡捕房",
         art: "police-desk.webp",
         aliases: ["巡捕房", "探长办公室", "探长室", "报失登记处"],
+        // P0：与服务端 wugang-places.js 保持一致——先定下查哪条线索，才有由头去巡捕房。
+        requires: "follow-first-lead",
       },
     ],
   },
