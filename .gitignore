@@ -1,0 +1,14 @@
+# 大二进制与运行数据不纳入版本控制（仅用于整改期间的回退基线）
+runtime/
+server/node_modules/
+玩家数据/
+server/web-dist/assets/
+server/web-dist/fonts/
+server/web-dist/visuals/
+server/web-dist/icon.png
+*.exe
+*.webp
+*.woff2
+*.db
+*.db-shm
+*.db-wal

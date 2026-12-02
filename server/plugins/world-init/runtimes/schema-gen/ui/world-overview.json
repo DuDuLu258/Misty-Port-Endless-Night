@@ -1,0 +1,13 @@
+{
+  "id": "world-overview",
+  "group": "world-data",
+  "groupLabel": "World Details",
+  "shortLabel": "Details",
+  "groupOrder": 300,
+  "label": "Overview",
+  "icon": "map",
+  "alwaysRender": true,
+  "view": {
+    "component": "WorldDimensions"
+  }
+}

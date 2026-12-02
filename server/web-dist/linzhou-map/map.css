@@ -1,0 +1,327 @@
+.wg-map-tools {
+  position: absolute;
+  z-index: 45;
+  top: 3.3rem;
+  left: 0.85rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  pointer-events: none;
+}
+.wg-map-tools button,
+.wg-map-dialog button {
+  font: inherit;
+  cursor: pointer;
+}
+.wg-map-tools button {
+  pointer-events: auto;
+  padding: 0.44rem 0.75rem;
+  background: #18262cf2;
+  color: #f8e6c1;
+  border: 1px solid #98794d;
+  border-radius: 0.45rem;
+  font-size: 0.85rem;
+}
+.wg-map-tools button:hover,
+.wg-map-dialog button:hover:not(:disabled) {
+  border-color: #e6bf7d;
+  background-color: #3c3a31;
+}
+.wg-map-tools output {
+  max-width: min(22rem, 48vw);
+  padding: 0.4rem 0.6rem;
+  color: #ffe9bf;
+  background: #18262cf2;
+  border-radius: 0.4rem;
+  font-size: 0.8rem;
+}
+.wg-map-tools output:empty {
+  display: none;
+}
+.wg-map-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(940px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  border: 1px solid #a58a64;
+  border-radius: 12px;
+  background: #141f25;
+  color: #f4ead8;
+  box-shadow: 0 18px 60px #000a;
+  padding: 0;
+  font-family: inherit;
+}
+.wg-map-dialog::backdrop {
+  background: #070e15bf;
+}
+.wg-map-dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.9rem 1.1rem;
+  border-bottom: 1px solid #8f75474f;
+}
+.wg-map-dialog h2,
+.wg-map-dialog h3 {
+  margin: 0;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+}
+.wg-map-dialog header button,
+.wg-locations button,
+.wg-paper button {
+  border: 1px solid #8b7958;
+  border-radius: 0.4rem;
+  padding: 0.4rem 0.7rem;
+  background: #252c2c;
+  color: inherit;
+}
+.wg-city {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 8/5;
+  background: #21363e linear-gradient(140deg, #162428, #3e4c47 58%, #212e45);
+  overflow: hidden;
+}
+.wg-city img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+.wg-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  color: #fff0cc;
+  background: #151f24f7;
+  border: 1px solid #d3ab6d;
+  border-radius: 99px;
+  padding: 0.35rem 0.65rem;
+  box-shadow: 0 2px 9px #0009;
+}
+.wg-pin[aria-pressed="true"] {
+  color: #171a1a;
+  background: #e9bd75;
+  border-color: #ffdc9d;
+}
+.wg-locations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.85rem 1.1rem;
+  min-height: 64px;
+}
+.wg-locations h3 {
+  font-size: 0.95rem;
+  margin-right: 0.3rem;
+}
+.wg-locations button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.wg-locations output {
+  font-size: 0.83rem;
+  flex-basis: 100%;
+  color: #ffe2ab;
+}
+.wg-paper {
+  margin: 1rem auto;
+  padding: 1.25rem;
+  width: min(92%, 520px);
+  background: #e9dbb1;
+  color: #352e22;
+  box-shadow: 0 4px 16px #0005;
+}
+.wg-paper p {
+  margin: 0.8rem 0;
+  line-height: 1.6;
+}
+.wg-paper button {
+  background: #3b3b30;
+  color: #f7ecd3;
+}
+@media (max-width: 500px) {
+  .wg-pin {
+    font-size: 0.75rem;
+    padding: 0.25rem 0.42rem;
+  }
+  .wg-map-tools {
+    left: 0.45rem;
+    top: 3rem;
+  }
+  .wg-map-tools button {
+    padding: 0.33rem 0.54rem;
+  }
+}
+.wg-ticket {
+  position: relative;
+  padding-right: 4.5rem;
+  background: #d9bc87;
+  border: 1px dashed #7d6542;
+  outline: 4px solid #d9bc87;
+}
+.wg-ticket-cuts {
+  position: absolute;
+  top: 24%;
+  right: 1.45rem;
+  display: grid;
+  gap: 0.7rem;
+}
+.wg-city img[hidden] {
+  display: none;
+}
+.wg-pin[aria-current="location"]::before {
+  content: "";
+  display: inline-block;
+  width: 0.38rem;
+  height: 0.38rem;
+  background: #85d3bd;
+  border-radius: 50%;
+  margin-right: 0.33rem;
+  vertical-align: 0.12em;
+}
+.wg-pin[aria-current="location"][aria-pressed="true"]::before {
+  background: #2e6c5c;
+}
+.wg-map-dialog .wg-pin[aria-pressed="true"]:hover {
+  background: #f3cd89;
+  border-color: #ffdc9d;
+  color: #171a1a;
+}
+.wg-playing-field {
+  background: radial-gradient(
+    ellipse at 36% 45%,
+    #283133 0,
+    #151e22 54%,
+    #10181b 100%
+  );
+}
+.wg-playing-field [data-testid="stage-backdrop"],
+.wg-playing-field [data-testid="stage-sprites"],
+.wg-playing-field
+  [data-testid="stage-hud"]
+  > div:first-child
+  .text-muted-foreground {
+  display: none;
+}
+.wg-field {
+  position: absolute;
+  inset: 6.35rem 37% 1.1rem 0.95rem;
+  display: grid;
+  align-content: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+}
+.wg-field canvas {
+  display: block;
+  width: min(100%, calc((100dvh - 17rem) * 1.5988));
+  justify-self: center;
+  aspect-ratio: 1586 / 992;
+  object-fit: contain;
+  background: #11191a;
+  border: 1px solid #96784b;
+  border-radius: 9px;
+  cursor: crosshair;
+  touch-action: manipulation;
+  box-shadow: 0 7px 24px #0008;
+}
+.wg-field canvas:focus-visible {
+  outline: 2px solid #e9bd75;
+  outline-offset: 3px;
+}
+.wg-field-bar {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.55rem;
+  color: #e6d8bc;
+  font-size: 0.83rem;
+}
+.wg-field-bar button {
+  border: 1px solid #b8955e;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.4rem;
+  background: #2c302b;
+  color: #f5dfb7;
+  cursor: pointer;
+}
+.wg-field-bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.wg-playing-field [data-testid="stage-choices"],
+.wg-playing-field [data-testid="stage-dialog"] {
+  left: 63%;
+  right: 0;
+  top: 6.35rem;
+  padding: 0 0.85rem 1.1rem 0.3rem;
+  align-items: end;
+}
+.wg-playing-field [data-testid="stage-choices"] .sm\:grid-cols-2 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wg-ticket-cuts {
+  right: 0.7rem;
+}
+.wg-ticket-cuts button {
+  display: block;
+  font-size: 0.8rem;
+  color: #fae2ab;
+}
+.wg-ticket-cuts button::before {
+  content: "●";
+  color: #e4bb74;
+  margin-right: 0.25rem;
+}
+.wg-ticket-cuts button + button::before {
+  content: "▲";
+}
+.wg-comparison {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  align-items: center;
+}
+.wg-comparison span {
+  padding: 0.55rem;
+  border: 1px solid #695941;
+  background: #25302f;
+}
+.wg-comparison button,
+.wg-map-dialog > button {
+  border: 1px solid #9f895f;
+  border-radius: 0.4rem;
+  background: #332f26;
+  padding: 0.45rem 0.65rem;
+}
+.wg-map-dialog > button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.wg-map-dialog > .wg-comparison,
+.wg-map-dialog > output,
+.wg-map-dialog > button,
+.wg-compare-labels {
+  margin: 0.8rem 1rem;
+}
+@media (max-width: 1000px) {
+  .wg-field {
+    inset: 5.2rem 0.6rem 41%;
+  }
+  .wg-field canvas {
+    width: min(100%, calc((100dvh - 13rem) * 0.88));
+  }
+  .wg-playing-field [data-testid="stage-choices"],
+  .wg-playing-field [data-testid="stage-dialog"] {
+    left: 0;
+    top: 60%;
+    padding: 0 0.6rem 0.55rem;
+  }
+}

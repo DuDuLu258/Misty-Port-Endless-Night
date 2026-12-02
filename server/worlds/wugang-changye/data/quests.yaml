@@ -1,0 +1,69 @@
+- id: missing-clerk
+  name: 寻找周砚生
+  description: 临州港的理货员两天前寄来旧船票，昨晚没有交班。循票找到他的最后一站。
+  status: active
+  guidanceVersion: 1
+  giver: 临州晚报
+  objectives:
+    - id: show-ferry-ticket
+      text: 把旧船票出示给沈曼
+      done: false
+      hint:
+        - text: 我拿出周砚生寄来的旧船票，找沈曼给她看看。
+    - id: learn-warehouse-number
+      text: 查明票边三角孔所指的仓号
+      done: false
+      hintAfter: [show-ferry-ticket]
+      hint:
+        - text: 我请沈曼仔细看看船票边的小孔，问这个记号指向哪里。
+    - id: follow-first-lead
+      text: 选择先查三号仓的底单或先问西埠的阿鬼
+      done: false
+      hintAfter: [learn-warehouse-number]
+      hint:
+        - text: 我去西埠三号仓查周砚生经手的装船底单。
+        - text: 我去西埠找阿鬼，问他最后一次在哪里看见周砚生。
+    - id: obtain-warehouse-slip
+      text: 取得可以核对的装船底单
+      done: false
+      hintAfter: [follow-first-lead]
+      hint:
+        - text: 我到西埠三号仓外围查找留底的装船单据，把能带走的副本收好。
+    - id: obtain-shipping-ledger
+      text: 向沈曼取得船运簿或其有效抄本
+      done: false
+      hintAfter: [follow-first-lead]
+      hint:
+        - text: 我去找沈曼谈船运簿，按我们已有的约定办理。如果还没有约定，请她告诉我如何安全取簿。
+        - text: 我当面向沈曼说明来信内容，必要时回报馆找编辑核验，问她能否在场让我查阅船运簿。
+    - id: verify-shipping-records
+      text: 对照船运簿与装船底单核实案情
+      done: false
+      hintAfter: [obtain-warehouse-slip, obtain-shipping-ledger]
+      hint:
+        - text: 我带着船运簿和装船底单找顾行舟，逐项核对日期、货物和箱数。
+    - id: find-missing-clerk
+      text: 从阿鬼处取得周砚生的目击证词
+      done: false
+      hintAfter: [follow-first-lead]
+      hint:
+        - text: 我去西埠找阿鬼，问他亲眼看见周砚生往哪个方向走。
+    - id: locate-missing-clerk
+      text: 沿目击证词找到周砚生
+      done: false
+      hintAfter: [find-missing-clerk]
+      hint:
+        - text: 我请阿鬼从他亲眼看见周砚生的地方开始带路，沿一路的线索找人。
+    - id: protect-witness
+      text: 安排周砚生和知情证人的安全
+      done: false
+      hintAfter: [locate-missing-clerk]
+      hint:
+        - text: 我和顾行舟商量护送周砚生，也问阿鬼希望怎样保护他的姓名和行踪。
+    - id: resolve-case
+      text: 决定案情见报或将证据交巡捕房留底
+      done: false
+      hintAfter: [verify-shipping-records, protect-witness]
+      hint:
+        - text: 我选择匿名见报，报道证据和案情，不公开证人的身份。
+        - text: 我选择将证据交给顾行舟封存，先护送周砚生离开临州。

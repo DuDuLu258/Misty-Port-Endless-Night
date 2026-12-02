@@ -1,0 +1,79 @@
+{
+  "id": "memory",
+  "label": "Core Memory",
+  "shortLabel": "Memory",
+  "icon": "brain",
+  "groupOrder": 800,
+  "dataSource": { "namespace": "blocks" },
+  "emptyState": {
+    "message": "Memory blocks not yet initialized, waiting for first turn to complete…"
+  },
+  "view": {
+    "component": "Stack",
+    "props": { "gap": "sm" },
+    "children": [
+      {
+        "component": "Text",
+        "props": {
+          "content": "Updates after each turn to keep key plot, scene, and character details.",
+          "size": "xs",
+          "variant": "muted"
+        }
+      },
+      {
+        "component": "Accordion",
+        "repeat": { "statePath": "/entries", "key": "key" },
+        "children": [
+          {
+            "component": "Section",
+            "props": {
+              "title": { "$item": "value/displayName" },
+              "icon": { "$item": "value/icon" },
+              "defaultOpen": true
+            },
+            "children": [
+              {
+                "component": "Stack",
+                "props": { "gap": "xs" },
+                "children": [
+                  {
+                    "component": "Text",
+                    "props": {
+                      "content": { "$item": "value/content" },
+                      "size": "sm"
+                    }
+                  },
+                  {
+                    "component": "Row",
+                    "props": {
+                      "justify": "between",
+                      "align": "center",
+                      "gap": "sm"
+                    },
+                    "children": [
+                      {
+                        "component": "Badge",
+                        "props": {
+                          "label": { "$item": "value/charCount" },
+                          "color": "blue"
+                        }
+                      },
+                      {
+                        "component": "Text",
+                        "props": {
+                          "content": { "$item": "value/updatedAt" },
+                          "size": "xs",
+                          "variant": "muted"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

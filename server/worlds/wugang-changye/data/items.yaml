@@ -1,0 +1,6 @@
+- id: old-ferry-ticket
+  name: 旧船票
+  quantity: 1
+  description: 周砚生寄来的票根。票边有常见的圆孔，边角还有一个很小的三角孔。
+  tags:
+    - clue

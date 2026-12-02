@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:investigation-intent@1",
+  "type": "object",
+  "properties": {
+    "caseTurn": {
+      "type": "object",
+      "required": ["mode", "allowed", "directive"],
+      "properties": {
+        "mode": { "enum": ["opening", "chat", "action", "recall"] },
+        "allowed": { "type": "array", "items": { "type": "string" } },
+        "directive": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["checks"],
+  "properties": {
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "description": "All checks resolved this turn, in the order the turn's checks were used, batched into a single emission (emit-event dedupes by topic per turn, so one event must carry every check). The d20, the DC and the total are not reported: the system takes the dice in order and calculates them.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action", "modifier", "difficulty", "outcome"],
+        "properties": {
+          "action": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Short description of the attempted risky action, as it appears in the narrative."
+          },
+          "attribute": {
+            "type": "string",
+            "description": "Character attribute the modifier was derived from, if any."
+          },
+          "modifier": {
+            "type": "integer",
+            "minimum": -10,
+            "maximum": 10,
+            "description": "Attribute modifier of the action, derived from the numeric attribute on the player character's sheet."
+          },
+          "difficulty": {
+            "enum": ["easy", "normal", "hard", "extreme"],
+            "description": "Difficulty chosen from the fiction: easy (DC 8), normal (DC 12), hard (DC 16), extreme (DC 20)."
+          },
+          "outcome": {
+            "enum": [
+              "success",
+              "failure",
+              "critical-success",
+              "critical-failure"
+            ],
+            "description": "The outcome that this turn's check table gives for the chosen difficulty and modifier. It is checked against the dice."
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,126 @@
+import { worldOperationLockId } from "../../../world-lifecycle.js";
+import { Hono } from "hono";
+import {
+  summarizeWorld,
+  worldCreateRequestSchema,
+  worldPatchRequestSchema
+} from "@covel/shared";
+import { errorBody, readJsonBody } from "../../../api-error.js";
+import { deleteWorldWithLifecycle } from "./delete-route.js";
+import { withWritableWorld } from "./mutation-guard.js";
+import {
+  editedWorldMetadata,
+  resolveWorldMetadata
+} from "./shared.js";
+import { requireAccess } from "../../../host-profile.js";
+import { withWorldPackageUpdate } from "./package-update.js";
+import { isProductWorldVisible } from "../../../product-world.js";
+const worldCrudRoutes = new Hono();
+worldCrudRoutes.get("/", async (c) => {
+  const store = c.get("store");
+  const worlds = await store.listWorlds();
+  const items = [];
+  for (const world of worlds) {
+    if (!isProductWorldVisible(world.id)) continue;
+    items.push(
+      summarizeWorld(
+        await withWorldPackageUpdate(world, c.get("worldsDirs") ?? [])
+      )
+    );
+  }
+  return c.json({ items });
+});
+worldCrudRoutes.get("/:id", async (c) => {
+  const store = c.get("store");
+  const id = c.req.param("id");
+  const world = await store.getWorld(id);
+  if (!world || !isProductWorldVisible(id)) {
+    return c.json(errorBody("World not found"), 404);
+  }
+  return c.json(await withWorldPackageUpdate(world, c.get("worldsDirs") ?? []));
+});
+worldCrudRoutes.post("/", async (c) => {
+  const denied = requireAccess(c, "world.write");
+  if (denied) return denied;
+  const store = c.get("store");
+  const parsed = await readJsonBody(c);
+  if (parsed instanceof Response) return parsed;
+  const validated = worldCreateRequestSchema.safeParse(parsed.body);
+  if (!validated.success) {
+    return c.json(
+      errorBody(validated.error.issues[0]?.message ?? "Invalid world request", {
+        details: validated.error.issues
+      }),
+      400
+    );
+  }
+  const body = { ...validated.data };
+  const id = body.id ?? `world-${globalThis.crypto.randomUUID().slice(0, 8)}`;
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const metadataResult = resolveWorldMetadata(body);
+  if (metadataResult.error) {
+    return c.json(metadataResult.error.body, metadataResult.error.status);
+  }
+  const record = {
+    id,
+    name: body.name,
+    description: body.description ?? "",
+    lore: body.lore,
+    tags: body.tags,
+    locale: body.locale,
+    metadata: metadataResult.metadata,
+    createdAt: body.createdAt ?? now,
+    updatedAt: now
+  };
+  if (!await c.get("sessionLock").withLock(worldOperationLockId(id), () => store.createWorld(record))) {
+    return c.json(
+      errorBody("World already exists", { code: "world_already_exists" }),
+      409
+    );
+  }
+  return c.json(record, 201);
+});
+worldCrudRoutes.patch("/:id", async (c) => {
+  const denied = requireAccess(c, "world.write");
+  if (denied) return denied;
+  const store = c.get("store");
+  const id = c.req.param("id");
+  const parsed = await readJsonBody(c);
+  if (parsed instanceof Response) return parsed;
+  const validated = worldPatchRequestSchema.safeParse(parsed.body);
+  if (!validated.success) {
+    return c.json(
+      errorBody(validated.error.issues[0]?.message ?? "Invalid world patch", {
+        details: validated.error.issues
+      }),
+      400
+    );
+  }
+  const body = { ...validated.data };
+  return withWritableWorld(c, id, async (existing) => {
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const metadataResult = resolveWorldMetadata(body, existing.metadata ?? {});
+    if (metadataResult.error) {
+      return c.json(metadataResult.error.body, metadataResult.error.status);
+    }
+    const updated = {
+      ...existing,
+      name: body.name ?? existing.name,
+      description: body.description ?? existing.description,
+      lore: body.lore ?? existing.lore,
+      tags: body.tags ?? existing.tags,
+      locale: body.locale ?? existing.locale,
+      metadata: editedWorldMetadata(existing, metadataResult.metadata),
+      dimensions: metadataResult.metadata?.dimensions,
+      updatedAt: now
+    };
+    await store.upsertWorld(updated);
+    return c.json(
+      await withWorldPackageUpdate(updated, c.get("worldsDirs") ?? [])
+    );
+  });
+});
+worldCrudRoutes.delete("/:id", deleteWorldWithLifecycle);
+export {
+  worldCrudRoutes
+};

@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=../../packages/shared/schemas/world-manifest.schema.json
+id: wugang-changye
+name: 雾港·长夜
+version: 0.1.0
+summary: 1937 年冬，临州港一名理货员失踪。你是来访的报社记者，手里唯一的凭据是一张被剪了两次的旧船票。
+defaultLocale: zh-CN
+defaultViewMode: stage
+tags:
+  - investigation
+  - mystery
+  - visual-novel
+accentColor: "oklch(72% 0.10 71)"
+pluginPolicy:
+  preset: dialogue-mode
+  plus:
+    - world-ir
+    - core-quest
+    - inventory
+    - wugang-memory
+    - wugang-offline
+  pitch:
+    label: 民国悬疑 · 视觉小说
+    description: 在临州港调查一宗失踪案，与人物对话并收集实物和证词。
+    reason: 证词各有缺口。今晚先见谁，以及日后怎样使用证据，由你决定。
+pluginSettings:
+  branch-reply:
+    allowVariants: false
+  chat-mode-narrator:
+    dialogueRatio: 75
+    proseLength: short
+  scene-stage:
+    activeSpeakerCount: 1
+characterSchema:
+  types:
+    - npc
+  attributes:
+    - id: occupation
+      name: 身份
+      type: string
+      category: bio
+      description: 人物在临州的工作或公开身份。
