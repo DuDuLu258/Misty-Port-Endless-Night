@@ -12,7 +12,3 @@ server/web-dist/icon.png
 *.db
 *.db-shm
 *.db-wal
-
-# 根目录文档（整改记录、说明、接口文档等，本地保留，不纳入版本控制）
-/*.md
-/*.txt
