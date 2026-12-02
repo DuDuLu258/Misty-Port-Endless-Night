@@ -1,3 +1,38 @@
+/**
+ * 场景描述符（schema v2）。
+ *
+ * ## 现有字段（2.5D 渲染器使用）
+ * - `spawn`       出生点 `[x, y]`（底图像素坐标）
+ * - `floor`       可行走多边形
+ * - `obstacles`   障碍多边形
+ * - `foreground`  前景遮挡（用于人物走到家具后）
+ * - `people`      常驻立绘 `{ at, style, requires? }`
+ * - `points`      互动点 `{ id, label, action, at, person?, requires? }`
+ *
+ * ## 为 3D 探索地图预留的字段（当前不生效，渲染器实现后启用）
+ * ```js
+ * view: {
+ *   kind: "world3d",                 // 视图类型；不写 = "field2d"
+ *   model: "scenes/backstage.glb",   // 相对本目录的模型路径
+ *   navmesh: "scenes/backstage.navmesh.json", // 可选：可行走网格
+ *   spawn: [x, y, z],                // 3D 出生点
+ *   camera: { distance, yaw, pitch },// 可选：初始机位
+ *   anchors: { "shen": [x, y, z] },  // 互动点 id → 世界坐标
+ *   assetRoot: "assets3d/backstage/",// 可选：贴图/材质根目录
+ *   scale: 1,                        // 可选：模型缩放
+ * }
+ * ```
+ * 描述符由 `views/contract.js` 的 `validateSceneDescriptor()` 校验；
+ * 3D 场景可以省略 2D 的 `floor`，改用 `view.navmesh` + `view.spawn`。
+ *
+ * 注意：`points` 的语义（id / label / action / requires / person）是**渲染器
+ * 无关**的——2D 视图按 `at` 定位，3D 视图按 `view.anchors[point.id]` 定位，
+ * 两者提交的是同一条行动文本，服务端的意图判定完全一致。
+ */
+
+/** 当前描述符结构版本，供内容工具与 3D 渲染器判断兼容性。 */
+export const sceneDescriptorSchemaVersion = 2;
+
 export const fieldScenes = {
   backstage: {
     spawn: [1330, 725],

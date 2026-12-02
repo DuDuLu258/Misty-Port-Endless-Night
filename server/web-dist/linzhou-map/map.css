@@ -53,6 +53,46 @@
 .wg-map-tools .wg-objective[hidden] {
   display: none;
 }
+/* 视图降级兜底：场景声明了本客户端还不支持的渲染器时使用 */
+.wg-field-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  min-height: 16rem;
+  padding: 2rem 1.2rem;
+  color: #f4ead8;
+  background: #141f25;
+}
+.wg-placeholder-card {
+  max-width: 34rem;
+  padding: 1.2rem 1.4rem;
+  border: 1px solid #a58a64;
+  border-radius: 0.6rem;
+  background: #18262cf2;
+  line-height: 1.8;
+}
+.wg-placeholder-card h3 {
+  margin: 0 0 0.5rem;
+  color: #e8bc79;
+  font-size: 1rem;
+}
+.wg-placeholder-card p {
+  margin: 0;
+  color: #ffe9bf;
+  font-size: 0.85rem;
+}
+.wg-field-placeholder .wg-field-bar button {
+  pointer-events: auto;
+  padding: 0.44rem 0.75rem;
+  background: #18262cf2;
+  color: #f8e6c1;
+  border: 1px solid #98794d;
+  border-radius: 0.45rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
 .wg-map-dialog {
   position: fixed;
   inset: 0;

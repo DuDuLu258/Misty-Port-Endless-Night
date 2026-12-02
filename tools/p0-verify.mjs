@@ -26,6 +26,22 @@ import {
 } from "../server/plugins/core-quest/lib/wugang-places.js";
 import { evaluateSceneGate } from "../server/plugins/scene-stage/lib/scene-gate.js";
 import guard from "../server/plugins/chat-mode-narrator/investigation-guard.js";
+import {
+  DEFAULT_SCENE_VIEW,
+  FALLBACK_SCENE_VIEW,
+  SCENE_DESCRIPTOR_SCHEMA_VERSION,
+  registerSceneView,
+  registeredSceneViewKinds,
+  resetSceneViews,
+  sceneDescriptorOf,
+  sceneViewKindFor,
+  selectSceneView,
+  validateSceneDescriptor,
+} from "../server/web-dist/linzhou-map/views/contract.js";
+import {
+  fieldScenes,
+  sceneDescriptorSchemaVersion,
+} from "../server/web-dist/linzhou-map/field-scenes.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const questsPath = `${here}../server/worlds/wugang-changye/data/quests.yaml`;
@@ -308,6 +324,77 @@ await checkAsync("旧存档名单里有未建档角色时退化为不受限", as
     castIds(await castHandler(castCtx(["npc-zhou-yansheng"]))),
     ["npc-shen-man"],
   );
+});
+
+console.log("\n[3D 预留] 场景视图契约");
+check("描述符 schema 版本在两个模块间一致", () => {
+  assert.equal(SCENE_DESCRIPTOR_SCHEMA_VERSION, 2);
+  assert.equal(sceneDescriptorSchemaVersion, SCENE_DESCRIPTOR_SCHEMA_VERSION);
+});
+check("现有 7 个 2D 场景描述符全部通过校验", () => {
+  const ids = Object.keys(fieldScenes);
+  assert.equal(ids.length, 7, `场景数: ${ids.length}`);
+  for (const id of ids) {
+    const descriptor = sceneDescriptorOf(fieldScenes, id);
+    assert.ok(descriptor, `${id} 缺少描述符`);
+    assert.deepEqual(validateSceneDescriptor(descriptor), [], `${id} 校验失败`);
+  }
+});
+check("未声明 view.kind 时回落 field2d", () => {
+  assert.equal(
+    sceneViewKindFor(sceneDescriptorOf(fieldScenes, "backstage")),
+    DEFAULT_SCENE_VIEW,
+  );
+  assert.equal(sceneViewKindFor(null), DEFAULT_SCENE_VIEW);
+});
+check("3D 描述符（model/navmesh/spawn/anchors）被接受", () => {
+  const descriptor = {
+    view: {
+      kind: "world3d",
+      model: "scenes/backstage.glb",
+      navmesh: "scenes/backstage.navmesh.json",
+      spawn: [0, 0, 0],
+      camera: { distance: 6, yaw: 0, pitch: 0.5 },
+      anchors: { shen: [1.2, 0, -2.4] },
+    },
+    points: [
+      { id: "shen", label: "沈曼", action: "和沈曼交谈" },
+      { id: "exit", label: "侧门", action: "打开临州地图" },
+    ],
+    people: [],
+  };
+  assert.deepEqual(validateSceneDescriptor(descriptor), []);
+  assert.equal(sceneViewKindFor(descriptor), "world3d");
+});
+check("3D 描述符缺 model 时被拒绝（给内容作者明确提示）", () => {
+  const errors = validateSceneDescriptor({ view: { kind: "world3d" }, points: [] });
+  assert.ok(
+    errors.some((message) => message.includes("view.model")),
+    JSON.stringify(errors),
+  );
+});
+check("互动点缺少 id/label/action 时报错（渲染器无关字段必须完整）", () => {
+  const errors = validateSceneDescriptor({
+    spawn: [0, 0],
+    floor: [[0, 0], [10, 0], [10, 10]],
+    points: [{ id: "shen" }],
+  });
+  assert.ok(errors.some((message) => message.includes("label")), JSON.stringify(errors));
+  assert.ok(errors.some((message) => message.includes("action")), JSON.stringify(errors));
+});
+check("未知视图类型回落到 placeholder，而不是抛错或白屏", () => {
+  resetSceneViews();
+  assert.equal(selectSceneView("world3d"), null, "未注册时应返回 null");
+  registerSceneView(FALLBACK_SCENE_VIEW, () => ({ destroy() {} }));
+  assert.equal(
+    typeof selectSceneView("world3d"),
+    "function",
+    "注册 placeholder 后应回落到它",
+  );
+  registerSceneView("field2d", () => ({ destroy() {} }));
+  assert.deepEqual(registeredSceneViewKinds().sort(), ["field2d", "placeholder"]);
+  assert.equal(typeof selectSceneView("field2d"), "function");
+  resetSceneViews();
 });
 
 console.log("\n[P0-2] 对话不再整段短路");

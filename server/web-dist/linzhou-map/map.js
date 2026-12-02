@@ -1,5 +1,18 @@
-import { mountField } from "./field.js";
 import { availablePlaces, matchLocation } from "./places.js";
+import { fieldScenes } from "./field-scenes.js";
+import {
+  registerSceneView,
+  sceneDescriptorOf,
+  sceneViewKindFor,
+  selectSceneView,
+} from "./views/contract.js";
+import { createField2dView } from "./views/field2d.js";
+import { createPlaceholderView } from "./views/placeholder.js";
+
+// 场景视图注册表。将来加 3D 探索地图时，在这里多注册一个 `world3d` 即可，
+// 其余代码（状态轮询、工具栏、地点表、行动提交）都不需要改。
+registerSceneView("field2d", createField2dView);
+registerSceneView("placeholder", createPlaceholderView);
 
 const id = (name) => '[data-testid="' + name + '"]';
 const artUrl = (name) => new URL(name, import.meta.url).href;
@@ -500,11 +513,22 @@ function paintStage() {
     }
     field?.destroy();
     fieldId = current?.id;
-    field = current?.art
-      ? mountField(stage, current.id, artUrl(current.art), {
-          name: current.name,
-          onAction: fieldAction,
-          isComplete: (goal) => sceneState.completed.has(goal),
+    // 通过视图契约挂载场景：描述符声明什么 kind，就用哪个渲染器。
+    // 未声明的场景走默认 field2d；未知 kind 降级到 placeholder，不白屏。
+    const descriptor = current ? sceneDescriptorOf(fieldScenes, current.id) : null;
+    const factory = current ? selectSceneView(sceneViewKindFor(descriptor)) : null;
+    field = factory
+      ? factory({
+          host: stage,
+          sceneId: current.id,
+          descriptor,
+          assetUrl: current.art ? artUrl(current.art) : null,
+          options: {
+            name: current.name,
+            onAction: fieldAction,
+            isComplete: (goal) => sceneState.completed.has(goal),
+            actions: { openMap, focusDialogue },
+          },
         })
       : null;
   }
