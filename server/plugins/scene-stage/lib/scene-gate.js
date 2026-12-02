@@ -54,15 +54,28 @@ export function findGatedSceneId(gate, location) {
 
 /**
  * 本回合是否允许把这个地点写成当前场景。
- * 没有闸门数据（非本作、或上游未产出）时一律放行，保证向后兼容。
+ *
+ * 规则（`sceneGate` 存在时，即本作）：
+ *  - 匹配到已知场景且已解锁 → 放行
+ *  - 匹配到已知场景但未解锁 → 拒绝（`locked`）
+ *  - 匹配不到任何已知场景 → 拒绝（`unknown`）
+ *
+ * 第三条是必要的：否则模型可以用「沿江仓房区」这类自造地名绕开地点门槛，
+ * 把玩家挪到地图上没有的地方（舞台没有对应场景图，地图也读不出位置）。
+ * 世界数据里只有固定几个场景，叙事应该用它们的名字。
+ *
+ * 没有闸门数据（其他世界、上游跳过）时一律放行，保证向后兼容。
  *
  * @param {unknown} gate `caseTurn.sceneGate`
  * @param {unknown} location
- * @returns {{ allowed: boolean, sceneId: string | null }}
+ * @returns {{ allowed: boolean, sceneId: string | null, reason?: "locked" | "unknown" }}
  */
 export function evaluateSceneGate(gate, location) {
+  if (!gate || !Array.isArray(gate.known)) return { allowed: true, sceneId: null };
   const sceneId = findGatedSceneId(gate, location);
-  if (!sceneId) return { allowed: true, sceneId: null };
-  const allowed = Array.isArray(gate?.allowed) ? gate.allowed : [];
-  return { allowed: allowed.includes(sceneId), sceneId };
+  if (!sceneId) return { allowed: false, sceneId: null, reason: "unknown" };
+  const allowed = Array.isArray(gate.allowed) ? gate.allowed : [];
+  return allowed.includes(sceneId)
+    ? { allowed: true, sceneId }
+    : { allowed: false, sceneId, reason: "locked" };
 }

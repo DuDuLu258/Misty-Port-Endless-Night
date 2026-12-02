@@ -38,6 +38,21 @@
 .wg-map-tools output:empty {
   display: none;
 }
+/* 引导整改：常驻的「当前目标」条。加在 notices 之前，视觉上先于临时提示。 */
+.wg-map-tools .wg-objective {
+  pointer-events: auto;
+  max-width: min(26rem, 52vw);
+  padding: 0.4rem 0.6rem;
+  color: #20282a;
+  background: #e8bc79;
+  border: 1px solid #d9ad69;
+  border-radius: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.wg-map-tools .wg-objective[hidden] {
+  display: none;
+}
 .wg-map-dialog {
   position: fixed;
   inset: 0;

@@ -1,4 +1,4 @@
----
+﻿---
 version: 0.0.39
 displayName: Action Suggestions
 description: >-
@@ -43,6 +43,14 @@ runtime:
           contract: narrative-engine@1
         select: /narrativeOutput
         accepts: ./schemas/narrative-output.schema.json
+      # 引导整改：把本轮"允许推进哪个主线目标"带给选项生成器，
+      # 让快捷选项至少有一条真的能推进剧情，而不是三条都在原地打转。
+      # 可选：其他世界没有这个契约时按原样工作。
+      investigation:
+        from:
+          contract: investigation-intent@1
+        select: /caseTurn
+        required: false
     output:
       schema: ./schemas/scene-prompts-output.schema.json
       contract: scene-prompts@1
@@ -63,6 +71,8 @@ You are the Action Suggestions agent. After each story reply, you tell the playe
 The last story reply in the conversation is the narrative of this turn. `runtime-inputs.narrative.value` holds the same text. The story now stands where that text ends.
 
 Earlier messages and compacted summaries are background for `recap`. Never treat another runtime's work instructions as story facts. Do not copy `source` data into text for the player.
+
+`runtime-inputs.investigation.value` is this turn's case data: `allowed` holds the objectives the current message matched, and `availableHints` holds the action phrases that can actually advance the story on the **next** turn (authored data; sending one as written advances the case). When `availableHints` is non-empty, at least two `prompts` must be built from one of those phrases: keep its action and object, only reword it in the player's voice. Do not turn them into detail-only questions with no action.
 
 ## Procedure
 

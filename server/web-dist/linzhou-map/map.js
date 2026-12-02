@@ -3,9 +3,15 @@ import { availablePlaces, matchLocation } from "./places.js";
 
 const id = (name) => '[data-testid="' + name + '"]';
 const artUrl = (name) => new URL(name, import.meta.url).href;
-const sceneState = { session: "", location: "", completed: new Set() };
+const sceneState = {
+  session: "",
+  location: "",
+  completed: new Set(),
+  objectives: [],
+};
 let stage;
 let toolbar;
+let objectiveEl;
 let field;
 let fieldId;
 let detailDialog;
@@ -44,6 +50,48 @@ function dialog(title) {
 
 function updateNotice(message) {
   if (toolbar) toolbar.querySelector("output").textContent = message;
+}
+
+// 引导整改：把「当前目标」常驻在舞台左上角，让玩家随时知道这一阶段要做什么。
+// 数据来自 core-quest 的任务目标（map.js 本来就在轮询它）。
+function updateObjective() {
+  if (!objectiveEl) return;
+  const text = sceneState.objectives.length
+    ? sceneState.objectives.every((item) => item.done)
+      ? "当前目标 · 本阶段已完成"
+      : "当前目标 · " +
+        (sceneState.objectives.find((item) => !item.done)?.text ?? "")
+    : "";
+  objectiveEl.textContent = text;
+  objectiveEl.hidden = !text;
+}
+
+const howToPlay = [
+  "在下方对话栏直接写你想做的事。例如「把旧船票递给沈曼」「问她票边的三角孔是什么意思」——用平常话说清楚要做什么、对谁做即可。",
+  "点「临州地图」可以前往地点。锁着的地点显示为「？？？」，要先在对话里查到线索才能去。",
+  "抵达一个地方不会自动推进剧情。到了之后要点场景里的热点，或者直接在对话栏里开始调查。",
+  "左上角会显示「当前目标」。真的卡住时，系统会给出可以直接点的提示。",
+];
+
+function openHelp() {
+  detailDialog?.close();
+  detailDialog?.remove();
+  detailDialog = dialog("怎么玩");
+  const body = document.createElement("div");
+  body.className = "wg-locations";
+  const intro = document.createElement("p");
+  intro.textContent = "《雾港·长夜》是对话驱动的调查游戏：你说什么，就发生什么。";
+  const list = document.createElement("ul");
+  list.style.cssText =
+    "margin:0.5rem 0 0.2rem 1.1rem;padding:0;display:grid;gap:0.5rem;line-height:1.75;";
+  for (const line of howToPlay) {
+    const item = document.createElement("li");
+    item.textContent = line;
+    list.append(item);
+  }
+  body.append(intro, list);
+  detailDialog.append(body);
+  detailDialog.showModal();
 }
 
 async function submitAction(text) {
@@ -464,6 +512,7 @@ function paintStage() {
     pendingDestination = undefined;
     updateNotice("已抵达" + current.name + "。");
   }
+  updateObjective();
   paintMap();
 }
 
@@ -489,8 +538,13 @@ async function refresh() {
     ]);
     if (sceneState.session !== session) return;
     sceneState.location = typeof state?.name === "string" ? state.name : "";
+    sceneState.objectives = Array.isArray(quest?.objectives)
+      ? quest.objectives
+          .filter((item) => item && typeof item.text === "string")
+          .map((item) => ({ id: item.id, text: item.text, done: item.done === true }))
+      : [];
     sceneState.completed = new Set(
-      quest?.objectives?.filter((item) => item.done).map((item) => item.id),
+      sceneState.objectives.filter((item) => item.done).map((item) => item.id),
     );
     paintStage();
   } catch {
@@ -514,6 +568,7 @@ function mount() {
     sceneState.session = session;
     sceneState.location = "";
     sceneState.completed = new Set();
+    sceneState.objectives = [];
     activePlace = undefined;
     pendingDestination = undefined;
     updateNotice("");
@@ -535,8 +590,17 @@ function mount() {
   toolbar = document.createElement("div");
   toolbar.className = "wg-map-tools";
   const notice = document.createElement("output");
-  notice.textContent = oldNotice ?? "";
-  toolbar.append(button("临州地图", openMap), notice);
+  notice.textContent =
+    oldNotice || "在下方对话栏直接写下你想做的事；点「玩法」看操作说明。";
+  objectiveEl = document.createElement("span");
+  objectiveEl.className = "wg-objective";
+  objectiveEl.hidden = true;
+  toolbar.append(
+    button("临州地图", openMap),
+    button("玩法", openHelp),
+    objectiveEl,
+    notice,
+  );
   stage.append(toolbar);
   paintStage();
   queueMicrotask(refresh);

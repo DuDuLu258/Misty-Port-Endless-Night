@@ -11,6 +11,10 @@ const questPlugin = "core-quest";
 const questNamespace = "quests";
 const guidanceVersion = 1;
 const progressPlugins = ["world-ir", questPlugin];
+// 引导整改：框架自带的默认值是 20 回合，对"试玩十分钟"来说等于永远不出提示。
+// 这里把**产品默认**降到 3 回合；玩家在「设置 → 剧情提示」里存过的值仍然优先
+// （WUGANG_GUIDANCE_SERVER_SETTING 的存储值会覆盖这个默认）。
+const STALLED_TURNS_DEFAULT = 3;
 const objectiveSchema = z.object({
   id: z.string(),
   text: z.string(),
@@ -36,7 +40,7 @@ const stageSchema = z.object({
 function isWugangSession(session) {
   return productWorldId() === "wugang-changye" && session.worldId === "wugang-changye";
 }
-function wugangChoices(quest, turn, sceneEnteredTurn = 0, turnLimit = WUGANG_GUIDANCE_SERVER_SETTING.default) {
+function wugangChoices(quest, turn, sceneEnteredTurn = 0, turnLimit = STALLED_TURNS_DEFAULT) {
   if (!quest || quest.status && quest.status !== "active") return [];
   const completed = /* @__PURE__ */ new Map();
   let stalledSince = sceneEnteredTurn;
@@ -75,7 +79,7 @@ async function readWugangChoices(store, session) {
   const storedLimit = settings.find(
     ({ key }) => key === WUGANG_GUIDANCE_SERVER_SETTING.key
   )?.value;
-  const turnLimit = WUGANG_GUIDANCE_SERVER_SETTING.schema.safeParse(storedLimit).data ?? WUGANG_GUIDANCE_SERVER_SETTING.default;
+  const turnLimit = WUGANG_GUIDANCE_SERVER_SETTING.schema.safeParse(storedLimit).data ?? STALLED_TURNS_DEFAULT;
   if (session.completedPlayerTurns < turnLimit) return [];
   const quest = questSchema.safeParse(questRow?.value).data;
   const stage = stageSchema.safeParse(stageRow?.value).data;

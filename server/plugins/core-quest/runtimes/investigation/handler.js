@@ -1,9 +1,36 @@
 import { planInvestigation, wugangCaseId } from "../../lib/wugang-intent.js";
 
+/**
+ * 读取最近几轮助手正文，供「已披露话题台账」使用（S2）。
+ *
+ * 只看 assistant 消息：玩家自己的话不算"已经讲给玩家听过的内容"。
+ * 失败时退化为空数组 —— 台账是增益功能，不能因为它让整个回合失败。
+ *
+ * @param {import("@covel/plugin-handlers-utils").PluginFunctionContext} ctx
+ * @returns {Promise<string[]>}
+ */
+async function recentAssistantTexts(ctx) {
+  try {
+    const messages = (await ctx.store?.listTurnMessages?.(24)) ?? [];
+    return messages
+      .filter(
+        (message) =>
+          message &&
+          message.role === "assistant" &&
+          typeof message.content === "string" &&
+          message.content.trim(),
+      )
+      .map((message) => message.content.slice(0, 1200));
+  } catch {
+    return [];
+  }
+}
+
 export default async function handler(ctx) {
   if (ctx.world?.worldRecord?.id !== "wugang-changye")
     return { outcome: "success", value: {} };
   const quest = await ctx.store.getPluginData("quests", wugangCaseId);
+  const history = await recentAssistantTexts(ctx);
   return {
     outcome: "success",
     value: {
@@ -11,6 +38,7 @@ export default async function handler(ctx) {
         quest?.value,
         ctx.playerMessage,
         ctx.execution?.origin,
+        history,
       ),
     },
   };

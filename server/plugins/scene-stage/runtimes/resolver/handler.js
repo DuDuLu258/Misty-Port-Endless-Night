@@ -53,6 +53,7 @@ export default async function handler(ctx) {
       value: {
         skipped: true,
         rejected: "scene-gate",
+        reason: gate.reason ?? "locked",
         requested: location,
         sceneId: gate.sceneId,
         stage: previous ?? null,

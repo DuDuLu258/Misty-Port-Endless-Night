@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import {
   planInvestigation,
   restrictCaseUpdates,
+  summarizeDisclosed,
 } from "../server/plugins/core-quest/lib/wugang-intent.js";
 import {
   allowedSceneIds,
@@ -30,20 +31,43 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const questsPath = `${here}../server/worlds/wugang-changye/data/quests.yaml`;
 
 // ── 测试夹具 ────────────────────────────────────────────────────────
-// 只解析 quests.yaml 里我们关心的形态（id / hintAfter / done），避免依赖 yaml 库。
+// 只解析 quests.yaml 里我们关心的形态（id / text / hintAfter / hint / done），
+// 避免为测试引入 yaml 依赖。
 function makeQuest(doneIds = []) {
   const source = readFileSync(questsPath, "utf8");
   const objectives = [];
   let current = null;
+  let inHint = false;
   for (const line of source.split(/\r?\n/)) {
     const idMatch = /^\s{4}- id:\s*(\S+)\s*$/.exec(line);
     if (idMatch) {
-      current = { id: idMatch[1], text: idMatch[1], done: false, hintAfter: [], hint: [] };
+      current = {
+        id: idMatch[1],
+        text: idMatch[1],
+        done: false,
+        hintAfter: [],
+        hint: [],
+      };
       objectives.push(current);
+      inHint = false;
       continue;
     }
+    if (!current) continue;
+    if (/^\s{6}hint:\s*$/.test(line)) {
+      inHint = true;
+      continue;
+    }
+    if (inHint) {
+      const hintText = /^\s{8}- text:\s*(.+)$/.exec(line);
+      if (hintText) {
+        current.hint.push({ text: hintText[1].trim() });
+        continue;
+      }
+      if (/^\s{8,}/.test(line)) continue;
+      inHint = false;
+    }
     const afterMatch = /^\s{6}hintAfter:\s*\[(.+)\]\s*$/.exec(line);
-    if (afterMatch && current) {
+    if (afterMatch) {
       current.hintAfter = afterMatch[1]
         .split(",")
         .map((part) => part.trim())
@@ -51,7 +75,7 @@ function makeQuest(doneIds = []) {
       continue;
     }
     const textMatch = /^\s{6}text:\s*(.+)$/.exec(line);
-    if (textMatch && current && current.text === current.id) {
+    if (textMatch && current.text === current.id) {
       current.text = textMatch[1].trim();
     }
   }
@@ -173,12 +197,20 @@ check("取得目击证词后：江边修船棚放行", () => {
 check("未取得目击证词时：江边修船棚被拒绝", () => {
   assert.equal(evaluateSceneGate(gateOf([]), "江边修船棚").allowed, false);
 });
-check("未知地点（环境性描述）放行，不误伤叙事", () => {
-  assert.equal(evaluateSceneGate(gateOf([]), "临州街头").allowed, true);
-  assert.equal(evaluateSceneGate(gateOf([]), "西埠").allowed, true);
+check("有闸门时，自造地名被拒绝（模型不能用「沿江仓房区」绕开门槛）", () => {
+  const verdict = evaluateSceneGate(gateOf([]), "沿江仓房区");
+  assert.equal(verdict.allowed, false);
+  assert.equal(verdict.reason, "unknown");
+});
+check("「西埠」按渡口处理；开局未解锁 → locked", () => {
+  const verdict = evaluateSceneGate(gateOf([]), "西埠");
+  assert.equal(verdict.allowed, false);
+  assert.equal(verdict.sceneId, "ferry");
+  assert.equal(verdict.reason, "locked");
 });
 check("没有闸门数据时一律放行（向后兼容）", () => {
   assert.equal(evaluateSceneGate(undefined, "西埠三号仓").allowed, true);
+  assert.equal(evaluateSceneGate(undefined, "沿江仓房区").allowed, true);
 });
 check("allowed 列表与解锁条件一致", () => {
   assert.deepEqual(allowedSceneIds(doneSetOf([])).sort(), [
@@ -207,6 +239,73 @@ check("chat 回合不授权任何目标", () => {
   assert.deepEqual(result.allowed, []);
 });
 
+console.log("\n[S2] 已披露话题台账");
+const seenTicket =
+  "亮处能看清票边那两个缺口——一个圆孔，旁边还有一个三角。西埠三号仓的夜班才这样剪票。";
+check("从助手正文里认出已讲过的话题", () => {
+  const topics = summarizeDisclosed([seenTicket, "她把票还给你。"]);
+  assert.deepEqual(
+    topics.map((topic) => topic.id),
+    ["ticket"],
+  );
+});
+check("没有历史时台账为空", () => {
+  assert.deepEqual(summarizeDisclosed([]), []);
+  assert.deepEqual(summarizeDisclosed(undefined), []);
+});
+check("chat 回合的 directive 带上已披露话题与反重复要求", () => {
+  const result = planInvestigation(
+    makeQuest(["show-ferry-ticket"]),
+    "她刚才说什么来着？",
+    "player",
+    [seenTicket],
+  );
+  assert.equal(result.mode, "chat");
+  assert.match(result.directive, /此前已经讲给玩家听过的话题/);
+  assert.match(result.directive, /旧船票与票边的记号/);
+  assert.match(result.directive, /不要重复原来的解释/);
+});
+check("动作回合不施加已披露条款（避免压制新信息）", () => {
+  const result = planInvestigation(
+    makeQuest([]),
+    "把旧船票递给她看。",
+    "player",
+    [seenTicket],
+  );
+  assert.equal(result.mode, "action");
+  assert.doesNotMatch(result.directive, /此前已经讲给玩家听过的话题/);
+});
+
+console.log("\n[引导] caseTurn.availableHints 提供下一步可执行的动作参考句");
+check("动作回合带出可用目标的 hint 文案", () => {
+  const result = plan([], "把旧船票递给她看。");
+  assert.equal(result.mode, "action");
+  assert.ok(result.availableHints.length >= 1, JSON.stringify(result.availableHints));
+  assert.equal(result.availableHints[0].objectiveId, "show-ferry-ticket");
+  assert.match(result.availableHints[0].text, /船票/);
+});
+check("chat 回合同样带出下一步可用动作（guide 是为下一轮生成选项的）", () => {
+  const result = plan(["show-ferry-ticket"], "今天天气真冷。");
+  assert.equal(result.mode, "chat");
+  assert.ok(result.availableHints.some((hint) => hint.objectiveId === "learn-warehouse-number"));
+  assert.deepEqual(result.allowed, []);
+});
+check("目标全部完成时没有 availableHints", () => {
+  const all = [
+    "show-ferry-ticket",
+    "learn-warehouse-number",
+    "follow-first-lead",
+    "obtain-warehouse-slip",
+    "obtain-shipping-ledger",
+    "verify-shipping-records",
+    "find-missing-clerk",
+    "locate-missing-clerk",
+    "protect-witness",
+    "resolve-case",
+  ];
+  assert.deepEqual(plan(all, "你好。").availableHints, []);
+});
+
 console.log("\n[P0-3] 同义措辞能被识别为动作");
 check("「把船票放到镜台上」= 出示船票", () => {
   const result = plan([], "把那张剪过的旧船票放到镜台上。");
@@ -232,6 +331,17 @@ check("allowed 为空时，正文写了\"到达三号仓\"也不落账", () => {
   const narrative = "你到达了西埠三号仓门口，门边的灯还亮着。";
   const updates = restrictCaseUpdates([], quest, [], narrative);
   assert.equal(updates.length, 0);
+});
+check("正文只写「把票接过去」也算完成出示（证据词不能太窄）", () => {
+  const quest = makeQuest([]);
+  const narrative =
+    "她把票接过去，指尖在纸边捏了捏，随后举到化妆镜旁那盏灯下。";
+  const updates = restrictCaseUpdates([], quest, ["show-ferry-ticket"], narrative);
+  assert.equal(updates.length, 1, JSON.stringify(updates));
+  assert.deepEqual(
+    updates[0].objectives.map((objective) => objective.id),
+    ["show-ferry-ticket"],
+  );
 });
 
 console.log("\n[契约] caseTurn 符合 investigation-intent@1 schema");
@@ -271,6 +381,14 @@ check("所有 mode 取值都在 enum 内", () => {
     plan([], "我现在动身前往西埠三号仓。"),
   ]) {
     assert.ok(enumValues.includes(result.mode), `mode=${result.mode} 不在 enum 内`);
+  }
+});
+check("availableHints 字段符合 schema", () => {
+  const result = plan([], "把旧船票递给她看。");
+  const hintSchema = caseTurnSchema.properties.availableHints.items;
+  assert.ok(result.availableHints.length >= 1);
+  for (const hint of result.availableHints) {
+    assertConforms(hint, hintSchema, "caseTurn.availableHints[i]");
   }
 });
 

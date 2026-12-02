@@ -1,6 +1,7 @@
 import {
   buildSceneGate,
   matchPlaceScene,
+  placeScenes,
   sceneAccess,
   sceneById,
 } from "./wugang-places.js";
@@ -127,6 +128,59 @@ function detectTravel(message, done) {
 }
 
 /**
+ * 已披露话题台账（S2）。
+ *
+ * 系统原本只知道"任务做到第几步"，不知道"沈曼已经解释过三角孔了"。于是玩家
+ * 第二次问同一件事时，模型只能把同一段解释再讲一遍。
+ *
+ * 这里用**确定性关键词表**从最近几轮助手正文里认出"已经讲过的话题"，写进本轮
+ * directive，让叙事模型只在"不重复"的前提下回答。不额外花模型调用；话题表属于
+ * 内容配置，跟着剧情改这里即可。
+ */
+const disclosureTopics = [
+  {
+    id: "ticket",
+    label: "旧船票与票边的记号",
+    pattern: /船票|票根|三角孔|剪痕|剪口|票边|票上/u,
+  },
+  { id: "clerk", label: "周砚生其人", pattern: /周砚生|理货员/u },
+  { id: "witness", label: "阿鬼与目击经过", pattern: /阿鬼|目击|亲眼/u },
+  {
+    id: "ledger",
+    label: "船运簿与装船底单",
+    pattern: /船运[簿薄]|装船单|底单|舱单/u,
+  },
+  { id: "police", label: "报失登记", pattern: /报失|巡捕房|顾行舟/u },
+];
+
+/**
+ * 从最近的助手正文里汇总"已经披露过的话题"。
+ *
+ * @param {readonly unknown[]} history 最近几轮助手正文（字符串数组）
+ * @returns {Array<{ id: string, label: string, times: number }>}
+ */
+export function summarizeDisclosed(history) {
+  const texts = (Array.isArray(history) ? history : [])
+    .filter((item) => typeof item === "string" && item.trim())
+    .slice(-8);
+  if (!texts.length) return [];
+  const counts = new Map();
+  for (const text of texts) {
+    for (const topic of disclosureTopics) {
+      if (topic.pattern.test(text))
+        counts.set(topic.id, (counts.get(topic.id) ?? 0) + 1);
+    }
+  }
+  return disclosureTopics
+    .filter((topic) => (counts.get(topic.id) ?? 0) >= 1)
+    .map((topic) => ({
+      id: topic.id,
+      label: topic.label,
+      times: counts.get(topic.id),
+    }));
+}
+
+/**
  * 计算本回合的意图、授权目标与场景闸门。
  *
  * 关键规则（P0）：
@@ -134,11 +188,15 @@ function detectTravel(message, done) {
  *  - 不可达的移动判成 `travel-blocked`，叙事只写受阻，场景不切换；
  *  - chat 回合追加反重复条款，消灭"同一段话逐字复读"。
  *
+ * S2：`history` 传入最近几轮助手正文时，会把"已披露话题"写进 directive，
+ * 让重复追问只能得到新细节/态度/条件，而不是把旧解释再念一遍。
+ *
  * @param {any} quest
  * @param {unknown} rawMessage
  * @param {string | undefined} origin
+ * @param {readonly unknown[]} [history]
  */
-export function planInvestigation(quest, rawMessage, origin) {
+export function planInvestigation(quest, rawMessage, origin, history) {
   const message = String(rawMessage ?? "")
     .normalize("NFKC")
     .trim();
@@ -207,6 +265,28 @@ export function planInvestigation(quest, rawMessage, origin) {
           ? "recall"
           : "chat";
 
+  // 已披露台账只在交谈/回顾回合施加：动作回合本来就要引入新内容。
+  const disclosed =
+    mode === "chat" || mode === "recall" ? summarizeDisclosed(history) : [];
+
+  // 引导整改：把**下一步确实可执行**的动作参考句交给选项生成器。
+  //
+  // 注意 `allowed` 是"本轮这句话已经匹配到的目标"，而 guide 生成的是**下一轮**
+  // 的快捷选项，所以它需要的是"当前解锁、还没完成的目标"——凡是前置已达成、
+  // 尚未完成的目标都算。`quests.yaml` 的 `hint` 文本本来就是精确可触发的
+  // （玩家原样发送即可命中对应目标），最适合做选项底稿。
+  const availableHints = objectives
+    .filter(
+      ({ id, done: finished, hintAfter = [] }) =>
+        !finished && hintAfter.every((key) => done.has(key)),
+    )
+    .flatMap(({ id, hint = [] }) =>
+      (Array.isArray(hint) ? hint : [])
+        .filter((choice) => typeof choice?.text === "string")
+        .map(({ text }) => ({ objectiveId: id, text })),
+    )
+    .slice(0, 4);
+
   const current = [
     opening
       ? "本轮只写开场。"
@@ -219,6 +299,11 @@ export function planInvestigation(quest, rawMessage, origin) {
     travel
       ? "移动回合不完成任何主线目标。"
       : "每轮最多完成一个新的主线目标。后续目标要等玩家下一轮亲自采取相应行动；同一句话里的多个行动也按目标先后顺序逐轮处理。",
+    // 场景名是枚举，不是自由文本：给出清单，模型才不会自造"沿江仓房区"这类
+    // 地图上没有的地点（那样会让舞台没有对应场景、地图读不出位置）。
+    `切换场景时只能使用以下地点名之一：${placeScenes
+      .map((scene) => scene.name)
+      .join("、")}。地点未变时不要发场景切换；不要给地点加自造的修饰名。`,
     !done.has("learn-warehouse-number") &&
     !allowed.includes("learn-warehouse-number")
       ? "本轮不能说出仓号或解释记号含义。出示船票时只描写沈曼看票和发现异常的反应，留待玩家下一轮追问票孔或仓号。"
@@ -241,6 +326,13 @@ export function planInvestigation(quest, rawMessage, origin) {
     !promise && !allowed.includes("obtain-shipping-ledger")
       ? "本轮不主动提出船运簿与口令约定。玩家询问已确认的口令时可以复述。"
       : "如果有取簿约定，按已经确认的口令或核验方式处理。",
+    ...(disclosed.length
+      ? [
+          `此前已经讲给玩家听过的话题：${disclosed
+            .map(({ label, times }) => `${label}（${times} 轮提到过）`)
+            .join("；")}。玩家再次问起这些话题时，不要重复原来的解释，只能补充新的细节、表现态度或情绪的变化、提出交换条件，或者直接说明这件事已经说过并把选择交回玩家。`,
+        ]
+      : []),
   ];
 
   return {
@@ -248,6 +340,7 @@ export function planInvestigation(quest, rawMessage, origin) {
     allowed,
     directive: current.join("\n"),
     sceneGate: buildSceneGate(done),
+    availableHints,
     ...(travel && { travel }),
   };
 }
@@ -255,9 +348,11 @@ export function planInvestigation(quest, rawMessage, origin) {
 // ── 叙事正文侧的完成证据（保持不变，供 restrictCaseUpdates 使用）──────
 
 const narrativeEvidence = {
+  // 正文里只写"票"是常态（"她把票接过去""把票举到灯下"），不能只认"船票/票根"。
+  // 后面那串动作词负责兜住语义：必须有人接过/看过/举起/还回这张票。
   "show-ferry-ticket": (text) =>
-    ticket.test(text) &&
-    /递(?:过去|给|到)|出示|展示|(?:她|沈曼).{0,16}(?:接|看|举|还)|(?:票|票根).{0,12}(?:灯下|灯泡下|还到|还给)/u.test(
+    /票/u.test(text) &&
+    /递(?:过去|给|到)|出示|展示|把票|(?:她|沈曼).{0,16}(?:接|看|举|还)|(?:票|票根).{0,12}(?:灯下|灯泡下|还到|还给)/u.test(
       text,
     ),
   "learn-warehouse-number": (text) =>

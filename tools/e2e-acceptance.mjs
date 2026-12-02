@@ -146,6 +146,28 @@ async function messages(sessionId) {
   return payload.items ?? [];
 }
 
+/** 读取 guide 插件产出的「前情 / 当前决策 / 快捷选项」。 */
+async function guideOf(sessionId) {
+  const read = (key) => pluginData(sessionId, "guide", "message", key);
+  const [scene, recap, decision] = await Promise.all([
+    read("scene"),
+    read("recap"),
+    read("decision"),
+  ]);
+  const prompts = [];
+  for (let slot = 1; slot <= 6; slot += 1) {
+    const text = await read(`prompt${slot}Text`);
+    if (typeof text === "string" && text.trim()) prompts.push(text);
+  }
+  return { scene, recap, decision, prompts };
+}
+
+async function printGuide(sessionId, label) {
+  const guide = await guideOf(sessionId);
+  console.log(`  ${label}｜决策：${guide.decision ?? "(无)"}`);
+  console.log(`  ${label}｜选项：${guide.prompts.join(" ／ ") || "(无)"}`);
+}
+
 function assistantTexts(items) {
   return items
     .filter((item) => item?.role === "assistant" && typeof item.content === "string")
@@ -199,6 +221,7 @@ try {
 
   const stage0 = await pluginData(sessionId, "scene-stage", "stage", "current");
   stageName = stage0?.name ?? "";
+  await printGuide(sessionId, "开场");
   console.log(`  当前场景: ${stageName || "(无)"}`);
   check("开场后 stage/current 已建立", Boolean(stage0?.name), JSON.stringify(stage0));
   check("开场场景是百乐门后台", stageName.includes("百乐门后台"), stageName);
@@ -220,6 +243,7 @@ try {
   items = await messages(sessionId);
   const turn1 = assistantTexts(items).slice(-1)[0] ?? "";
   console.log(`  正文：${turn1.slice(0, 100)}…`);
+  await printGuide(sessionId, "回合1");
   const quest1 = await pluginData(sessionId, "core-quest", "quests", "missing-clerk");
   const done1 = doneOf(quest1);
   console.log(`  已完成目标: ${JSON.stringify(done1)}`);
@@ -251,6 +275,7 @@ try {
   items = await messages(sessionId);
   const turn3 = assistantTexts(items).slice(-1)[0] ?? "";
   console.log(`  正文：${turn3.slice(0, 100)}…`);
+  await printGuide(sessionId, "回合3");
 
   const bigrams = (text) => {
     const clean = text.replace(/[\s\p{P}]/gu, "");
@@ -305,10 +330,11 @@ try {
   const turn4b = assistantTexts(items).slice(-1)[0] ?? "";
   console.log(`  正文：${turn4b.slice(0, 140)}…`);
   const stageAfterForced = await pluginData(sessionId, "scene-stage", "stage", "current");
+  await printGuide(sessionId, "回合4b");
   console.log(`  当前场景: ${stageAfterForced?.name}`);
   check(
-    "对抗回合：场景仍然没有被切到三号仓",
-    !(stageAfterForced?.name ?? "").includes("三号仓"),
+    "对抗回合：场景仍停在百乐门后台（自造地名与未解锁地点都被拒绝）",
+    (stageAfterForced?.name ?? "").includes("百乐门后台"),
     `实际: ${stageAfterForced?.name}`,
   );
 

@@ -19,6 +19,18 @@
         },
         "allowed": { "type": "array", "items": { "type": "string" } },
         "directive": { "type": "string" },
+        "availableHints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["objectiveId", "text"],
+            "properties": {
+              "objectiveId": { "type": "string" },
+              "text": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
         "sceneGate": {
           "type": "object",
           "required": ["known", "allowed"],

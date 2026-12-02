@@ -55,7 +55,8 @@ export const placeScenes = [
   {
     id: "ferry",
     name: "西埠渡口",
-    aliases: ["西埠渡口", "西埠码头", "西埠栈桥", "西埠渡船", "渡口"],
+    // "西埠" 单独出现时按渡口处理（与前端 places.js 的 matchLocation 一致）。
+    aliases: ["西埠渡口", "西埠码头", "西埠栈桥", "西埠渡船", "渡口", "西埠"],
     unlockAfter: ["learn-warehouse-number"],
     lockedHint: "还不知道票边三角孔指的是哪个仓，去了西埠也无从问起。",
   },
