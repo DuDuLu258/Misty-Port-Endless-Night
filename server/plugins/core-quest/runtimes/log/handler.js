@@ -47,11 +47,17 @@ export default async function handler(ctx) {
       value: { upserted: 0, created: 0, advanced: 0, quests: [] },
     };
   const result = await upsertQuests({ quests }, ctx);
+  // S3 审计：把本回合实际落账的目标 id 一并写进 runtime 输出，落进
+  // `runtime_outputs` 表，事后可以回放"哪一回合推进了哪个目标"。
+  const committedObjectives = quests.flatMap((quest) =>
+    (quest.objectives ?? []).map((objective) => objective.id),
+  );
   return withPendingProposals(
     {
       outcome: "success",
       value: {
         ...getToolContent(result),
+        committedObjectives,
         ...(notRecorded > 0 && {
           notRecorded,
           note: `${notRecorded} quest update(s) were not recorded: a turn records at most ${MAX_QUESTS}.`,

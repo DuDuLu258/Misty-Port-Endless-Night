@@ -1,10 +1,12 @@
-import {
+﻿import {
   labelText,
   makeProposal,
   mentionedCharacterIds,
   pickLocaleText,
   withPendingProposals,
 } from "@covel/plugin-handlers-utils";
+
+import { STAGE_KEY, STAGE_NS } from "../../lib/stage-data.js";
 
 const ACTIVE_CAST_NAMESPACE = "active-cast";
 const ACTIVE_CAST_KEY = "current";
@@ -23,10 +25,19 @@ export default async function handler(ctx) {
   const maxSpeakers = resolveMaxSpeakers(ctx.userSettings?.activeSpeakerCount);
 
   const characters = normalizeCharacters(ctx.world?.characters);
-  const [messages, previousCast] = await Promise.all([
+  const [messages, previousCast, sceneNpcs] = await Promise.all([
     listRecentTextMessages(ctx.store, RECENT_MESSAGE_COUNT),
     readPreviousCast(ctx),
+    readSceneNpcs(ctx),
   ]);
+
+  // S3：场景常驻名单。只有该场景声明了 NPC、且名单里的人确实存在时才收紧
+  // 候选（空名单表示"这个场景没有常驻人物"，仍允许剧情把某个人带进来）。
+  // 玩家在巡捕房提到沈曼时，她不会被选中开口——那是叙述该说"她不在这儿"。
+  const roster = sceneNpcs.filter((id) =>
+    characters.some((character) => character.id === id),
+  );
+  const restricted = roster.length > 0;
 
   // Every character takes part in the matching, the player's too, so that a
   // name inside the longer name of anyone else is not read as a mention.
@@ -38,6 +49,7 @@ export default async function handler(ctx) {
 
   const candidates = characters
     .filter((character) => character.type !== "player")
+    .filter((character) => !restricted || roster.includes(character.id))
     .map((character) =>
       scoreCharacter(character, {
         mentionedByPlayer: mentionedByPlayer.has(character.id),
@@ -147,6 +159,27 @@ async function readPreviousCast(ctx) {
     ACTIVE_CAST_KEY,
   );
   return normalizePreviousCast(value);
+}
+
+/**
+ * The current scene's resident NPC ids, published by `scene-stage/resolver`.
+ * Empty when the scene declares none, or when this is an older save whose
+ * stage record predates the roster.
+ *
+ * @param {import("@covel/plugin-handlers-utils").PluginFunctionContext} ctx
+ * @returns {Promise<string[]>}
+ */
+async function readSceneNpcs(ctx) {
+  if (!ctx.pluginData) return [];
+  try {
+    const stage = await ctx.pluginData.get(STAGE_NS, STAGE_KEY);
+    const npcs = stage?.npcs;
+    return Array.isArray(npcs)
+      ? npcs.filter((id) => typeof id === "string" && id)
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 function normalizePreviousCast(value) {

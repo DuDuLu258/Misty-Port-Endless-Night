@@ -88,6 +88,8 @@ export default async function handler(ctx) {
     day: candidate.day,
     night: candidate.night,
     turnId: ctx.turnId,
+    // S3：把该场景的常驻 NPC 一并落库，供 cast 判断"谁应该在这里"。
+    npcs: gate.npcs,
     enteredTurn: sameScene
       ? previous.enteredTurn
       : Math.max(
@@ -97,12 +99,15 @@ export default async function handler(ctx) {
   });
 
   // A repeated scene.set for the same scene, variant and source is a no-op.
+  // The roster must match too: an older save has no `npcs`, and the first
+  // scene.set after this change has to upgrade the record instead of no-oping.
   const isNoOp =
     previous &&
     typeof previous === "object" &&
     previous.sceneId === stage.sceneId &&
     previous.variant === stage.variant &&
-    previous.source === stage.source;
+    previous.source === stage.source &&
+    JSON.stringify(previous.npcs ?? []) === JSON.stringify(stage.npcs ?? []);
   if (isNoOp) {
     return {
       outcome: "success",

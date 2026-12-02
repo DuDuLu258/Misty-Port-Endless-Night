@@ -45,6 +45,10 @@
                   "names": {
                     "type": "array",
                     "items": { "type": "string" }
+                  },
+                  "npcs": {
+                    "type": "array",
+                    "items": { "type": "string" }
                   }
                 },
                 "additionalProperties": false

@@ -64,6 +64,7 @@ export function resolveMedia(variant, day, night) {
  *   night?: unknown,
  *   turnId?: string,
  *   enteredTurn?: number,
+ *   npcs?: readonly string[],
  * }} params
  */
 export function buildStageRecord(ctx, params) {
@@ -80,6 +81,11 @@ export function buildStageRecord(ctx, params) {
     resolved: resolveMedia(params.variant, day, night),
     sourceLabel: sourceLabelFor(ctx, params.source),
     turnId: params.turnId,
+    // S3：该场景的常驻 NPC，供 `cast` 判断"谁应该在这里"。
+    // 由 resolver 从 `caseTurn.sceneGate.known[].npcs` 写入。
+    ...(Array.isArray(params.npcs) && params.npcs.length > 0
+      ? { npcs: params.npcs.filter((id) => typeof id === "string") }
+      : {}),
     ...(params.enteredTurn !== undefined && {
       enteredTurn: params.enteredTurn,
     }),

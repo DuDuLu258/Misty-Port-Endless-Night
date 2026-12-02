@@ -422,19 +422,18 @@ export function restrictCaseUpdates(quests, mainQuest, allowed, narrative) {
   const match = mainQuest?.name ?? "寻找周砚生";
   if (typeof narrative === "string") {
     const objectives = confirmedFromNarrative(mainQuest, allowed, narrative);
-    const others = quests.filter(({ name }) => name !== match);
-    return objectives.length
-      ? [
-          ...others,
-          {
-            name: match,
-            objectives,
-            ...(objectives.some(({ id }) => id === "resolve-case") && {
-              status: "completed",
-            }),
-          },
-        ]
-      : others;
+    if (!objectives.length) return [];
+    // S3：本作只有这一条主线。抽取模型上报的其它任务一律丢弃，避免任务日志里
+    // 凭空出现"支线"（整改前 `others` 会原样落库）。
+    return [
+      {
+        name: match,
+        objectives,
+        ...(objectives.some(({ id }) => id === "resolve-case") && {
+          status: "completed",
+        }),
+      },
+    ];
   }
   return quests.flatMap((quest) => {
     if (quest.name !== match) return [quest];

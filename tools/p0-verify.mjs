@@ -220,6 +220,96 @@ check("allowed 列表与解锁条件一致", () => {
   ]);
 });
 
+console.log("\n[S3] 场景常驻 NPC（场景—演员一致性）");
+check("sceneGate.known 带出每个场景的常驻 NPC", () => {
+  const gate = gateOf([]);
+  const byId = (id) => gate.known.find((entry) => entry.id === id);
+  assert.deepEqual(byId("backstage").npcs, ["npc-shen-man"]);
+  assert.deepEqual(byId("police-desk").npcs, ["npc-gu-xingzhou"]);
+  assert.deepEqual(byId("ferry").npcs, ["npc-a-gui"]);
+  assert.deepEqual(byId("repair-shed").npcs, ["npc-zhou-yansheng"]);
+  assert.deepEqual(byId("warehouse").npcs, []);
+});
+check("evaluateSceneGate 放行时带出 npcs，拒绝时也带（供 resolver 写库）", () => {
+  const allowed = evaluateSceneGate(gateOf([]), "百乐门后台");
+  assert.equal(allowed.allowed, true);
+  assert.deepEqual(allowed.npcs, ["npc-shen-man"]);
+
+  const locked = evaluateSceneGate(gateOf([]), "巡捕房");
+  assert.equal(locked.allowed, false);
+  assert.deepEqual(locked.npcs, ["npc-gu-xingzhou"]);
+});
+
+console.log("\n[S3] 任务审计与支线过滤");
+check("非主线任务上报被丢弃（防止任务日志凭空出现支线）", () => {
+  const quest = makeQuest([]);
+  const updates = restrictCaseUpdates(
+    [{ name: "别的任务", objectives: [{ id: "x", text: "不存在的事", done: true }] }],
+    quest,
+    [],
+    "什么也没发生。",
+  );
+  assert.deepEqual(updates, []);
+});
+check("主线更新只返回主线任务，不夹带其它任务", () => {
+  const quest = makeQuest([]);
+  const updates = restrictCaseUpdates(
+    [{ name: "别的任务", objectives: [{ id: "x", text: "不存在的事", done: true }] }],
+    quest,
+    ["show-ferry-ticket"],
+    "她把票接过去，举到灯下。",
+  );
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].name, quest.name);
+  assert.deepEqual(
+    updates[0].objectives.map((objective) => objective.id),
+    ["show-ferry-ticket"],
+  );
+});
+
+// 直接调用 cast handler，验证"谁应该在这个场景里"
+const { default: castHandler } = await import(
+  "../server/plugins/scene-stage/runtimes/cast/handler.js"
+);
+const castCtx = (npcs, playerMessage = "我问沈曼，昨晚几点") => ({
+  turnId: "t1",
+  sessionId: "s1",
+  logicalTurn: 2,
+  playerMessage,
+  userSettings: { activeSpeakerCount: 1 },
+  world: {
+    characters: [
+      { id: "npc-shen-man", name: "沈曼", type: "npc", description: "x", fields: {} },
+      { id: "npc-gu-xingzhou", name: "顾行舟", type: "npc", description: "y", fields: {} },
+    ],
+  },
+  store: { listTurnMessages: async () => [] },
+  pluginData: {
+    get: async (namespace, key) =>
+      namespace === "stage" && key === "current" ? { npcs } : null,
+  },
+});
+const castIds = (result) => result.content.value.speakers.map((s) => s.id);
+
+await checkAsync("巡捕房名单下，不会选中不在场的沈曼", async () => {
+  assert.deepEqual(castIds(await castHandler(castCtx(["npc-gu-xingzhou"]))), []);
+});
+await checkAsync("巡捕房名单下，选中在场的顾行舟", async () => {
+  assert.deepEqual(
+    castIds(await castHandler(castCtx(["npc-gu-xingzhou"], "我问顾行舟报失登记"))),
+    ["npc-gu-xingzhou"],
+  );
+});
+await checkAsync("场景没有常驻名单时不受限（剧情仍可带人进来）", async () => {
+  assert.deepEqual(castIds(await castHandler(castCtx([]))), ["npc-shen-man"]);
+});
+await checkAsync("旧存档名单里有未建档角色时退化为不受限", async () => {
+  assert.deepEqual(
+    castIds(await castHandler(castCtx(["npc-zhou-yansheng"]))),
+    ["npc-shen-man"],
+  );
+});
+
 console.log("\n[P0-2] 对话不再整段短路");
 await checkAsync("guard 不再接管任何回合", async () => {
   assert.deepEqual(await guard({ playerMessage: "我问她票边长什么样" }), { skip: false });

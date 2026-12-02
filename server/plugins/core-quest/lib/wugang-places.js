@@ -21,6 +21,7 @@
  *   name: string,
  *   aliases: readonly string[],
  *   unlockAfter: readonly string[],
+ *   npcs: readonly string[],
  *   lockedHint?: string,
  * }} PlaceScene
  */
@@ -32,24 +33,28 @@ export const placeScenes = [
     name: "值夜编辑室",
     aliases: ["临州晚报", "报馆", "排字房", "排字间", "编辑室", "值夜编辑室"],
     unlockAfter: [],
+    npcs: [],
   },
   {
     id: "backstage",
     name: "百乐门后台",
     aliases: ["百乐门后台", "百乐门侧门", "后台化妆间", "后台"],
     unlockAfter: [],
+    npcs: ["npc-shen-man"],
   },
   {
     id: "dance-floor",
     name: "百乐门舞厅",
     aliases: ["百乐门舞厅", "百乐门正厅", "乐池", "舞厅", "百乐门"],
     unlockAfter: [],
+    npcs: [],
   },
   {
     id: "police-desk",
     name: "巡捕房",
     aliases: ["巡捕房", "探长办公室", "探长室", "报失登记处"],
     unlockAfter: ["follow-first-lead"],
+    npcs: ["npc-gu-xingzhou"],
     lockedHint: "还没有定下先查哪条线索，贸然去巡捕房说不清来意。",
   },
   {
@@ -58,6 +63,7 @@ export const placeScenes = [
     // "西埠" 单独出现时按渡口处理（与前端 places.js 的 matchLocation 一致）。
     aliases: ["西埠渡口", "西埠码头", "西埠栈桥", "西埠渡船", "渡口", "西埠"],
     unlockAfter: ["learn-warehouse-number"],
+    npcs: ["npc-a-gui"],
     lockedHint: "还不知道票边三角孔指的是哪个仓，去了西埠也无从问起。",
   },
   {
@@ -65,6 +71,7 @@ export const placeScenes = [
     name: "西埠三号仓",
     aliases: ["西埠三号仓", "三号仓", "3号仓", "第三仓"],
     unlockAfter: ["learn-warehouse-number"],
+    npcs: [],
     lockedHint: "还不知道票边三角孔指的是哪个仓，找不到要去的仓门。",
   },
   {
@@ -72,6 +79,7 @@ export const placeScenes = [
     name: "江边修船棚",
     aliases: ["江边修船棚", "修船棚", "修船铺"],
     unlockAfter: ["find-missing-clerk"],
+    npcs: ["npc-zhou-yansheng"],
     lockedHint: "还没有人亲眼见周砚生往江边走，无从找起。",
   },
 ];
@@ -138,6 +146,9 @@ export function buildSceneGate(done) {
     known: placeScenes.map((scene) => ({
       id: scene.id,
       names: [scene.name, ...scene.aliases],
+      // 该场景的常驻 NPC。resolver 会把它写进 stage/current，
+      // scene-stage/cast 据此避免让不在场的人在错误地点开口。
+      npcs: [...scene.npcs],
     })),
     allowed: allowedSceneIds(done),
   };

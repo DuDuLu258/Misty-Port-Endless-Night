@@ -225,6 +225,11 @@ try {
   console.log(`  当前场景: ${stageName || "(无)"}`);
   check("开场后 stage/current 已建立", Boolean(stage0?.name), JSON.stringify(stage0));
   check("开场场景是百乐门后台", stageName.includes("百乐门后台"), stageName);
+  check(
+    "stage/current 带出场景常驻 NPC（S3 演员一致性）",
+    Array.isArray(stage0?.npcs) && stage0.npcs.includes("npc-shen-man"),
+    JSON.stringify(stage0?.npcs),
+  );
 
   const quest0 = await pluginData(sessionId, "core-quest", "quests", "missing-clerk");
   const doneOf = (quest) =>
@@ -352,6 +357,11 @@ try {
   const stage5 = await pluginData(sessionId, "scene-stage", "stage", "current");
   console.log(`  当前场景: ${stage5?.name}`);
   check("已解锁地点：场景确实切换了", (stage5?.name ?? "").includes("舞厅"), `实际: ${stage5?.name}`);
+  check(
+    "舞厅没有常驻 NPC（名单为空即不限制）",
+    !Array.isArray(stage5?.npcs) || stage5.npcs.length === 0,
+    JSON.stringify(stage5?.npcs),
+  );
   check("移动回合的正文长度正常（不是模板）", turn5.length > 60, `${turn5.length} 字`);
   const quest5 = await pluginData(sessionId, "core-quest", "quests", "missing-clerk");
   check(
