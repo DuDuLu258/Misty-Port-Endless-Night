@@ -90,6 +90,8 @@ export default async function handler(ctx) {
     turnId: ctx.turnId,
     // S3：把该场景的常驻 NPC 一并落库，供 cast 判断"谁应该在这里"。
     npcs: gate.npcs,
+    // 地点表的稳定 id；提示过滤（按场景筛 hint）依赖它。
+    placeId: gate.sceneId ?? undefined,
     enteredTurn: sameScene
       ? previous.enteredTurn
       : Math.max(
@@ -107,7 +109,8 @@ export default async function handler(ctx) {
     previous.sceneId === stage.sceneId &&
     previous.variant === stage.variant &&
     previous.source === stage.source &&
-    JSON.stringify(previous.npcs ?? []) === JSON.stringify(stage.npcs ?? []);
+    JSON.stringify(previous.npcs ?? []) === JSON.stringify(stage.npcs ?? []) &&
+    (previous.placeId ?? "") === (stage.placeId ?? "");
   if (isNoOp) {
     return {
       outcome: "success",

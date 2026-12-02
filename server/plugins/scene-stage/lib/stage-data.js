@@ -65,6 +65,7 @@ export function resolveMedia(variant, day, night) {
  *   turnId?: string,
  *   enteredTurn?: number,
  *   npcs?: readonly string[],
+ *   placeId?: string,
  * }} params
  */
 export function buildStageRecord(ctx, params) {
@@ -85,6 +86,11 @@ export function buildStageRecord(ctx, params) {
     // 由 resolver 从 `caseTurn.sceneGate.known[].npcs` 写入。
     ...(Array.isArray(params.npcs) && params.npcs.length > 0
       ? { npcs: params.npcs.filter((id) => typeof id === "string") }
+      : {}),
+    // 地点表的稳定 id（如 "warehouse"）。`sceneId` 在本世界没有场景注册表时
+    // 只是地点文本的哈希，不能当地点 id 用；提示过滤、扩展显示需要这个字段。
+    ...(typeof params.placeId === "string" && params.placeId
+      ? { placeId: params.placeId }
       : {}),
     ...(params.enteredTurn !== undefined && {
       enteredTurn: params.enteredTurn,

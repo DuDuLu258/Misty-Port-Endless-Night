@@ -54,6 +54,7 @@ function makeQuest(doneIds = []) {
   const objectives = [];
   let current = null;
   let inHint = false;
+  let lastHint = null;
   for (const line of source.split(/\r?\n/)) {
     const idMatch = /^\s{4}- id:\s*(\S+)\s*$/.exec(line);
     if (idMatch) {
@@ -66,6 +67,7 @@ function makeQuest(doneIds = []) {
       };
       objectives.push(current);
       inHint = false;
+      lastHint = null;
       continue;
     }
     if (!current) continue;
@@ -76,11 +78,18 @@ function makeQuest(doneIds = []) {
     if (inHint) {
       const hintText = /^\s{8}- text:\s*(.+)$/.exec(line);
       if (hintText) {
-        current.hint.push({ text: hintText[1].trim() });
+        lastHint = { text: hintText[1].trim() };
+        current.hint.push(lastHint);
+        continue;
+      }
+      const sceneTag = /^\s{10}scene:\s*(\S+)\s*$/.exec(line);
+      if (sceneTag && lastHint) {
+        lastHint.scene = sceneTag[1];
         continue;
       }
       if (/^\s{8,}/.test(line)) continue;
       inHint = false;
+      lastHint = null;
     }
     const afterMatch = /^\s{6}hintAfter:\s*\[(.+)\]\s*$/.exec(line);
     if (afterMatch) {
@@ -500,6 +509,78 @@ check("「问她票边的剪痕是什么意思」= 追问记号", () => {
 check("「面孔」不会误命中记号规则", () => {
   const result = plan(["show-ferry-ticket"], "我看着她的面孔，问她是不是累了。");
   assert.deepEqual(result.allowed, []);
+});
+
+console.log("\n[引导] 提示按当前场景过滤");
+const atWarehouse = { id: "warehouse", name: "西埠三号仓" };
+const atFerry = { id: "ferry", name: "西埠渡口" };
+const followLeadQuest = ["show-ferry-ticket", "learn-warehouse-number"];
+const hintsAt = (scene) =>
+  planInvestigation(makeQuest(followLeadQuest), "嗯。", "player", [], scene)
+    .availableHints;
+
+check("在仓库时，给出仓库相关提示，不再让你去西埠找阿鬼", () => {
+  const texts = hintsAt(atWarehouse).map((hint) => hint.text);
+  assert.ok(texts.some((text) => text.includes("装船底单")), JSON.stringify(texts));
+  assert.ok(
+    !texts.some((text) => text.includes("找阿鬼")),
+    `不应提示去西埠找阿鬼：${JSON.stringify(texts)}`,
+  );
+});
+check("在渡口时，给出找阿鬼的提示，不给仓库提示", () => {
+  const texts = hintsAt(atFerry).map((hint) => hint.text);
+  assert.ok(texts.some((text) => text.includes("阿鬼")), JSON.stringify(texts));
+  assert.ok(
+    !texts.some((text) => text.includes("装船底单")),
+    `不应给仓库提示：${JSON.stringify(texts)}`,
+  );
+});
+check("没有场景信息时保留全部提示（向后兼容）", () => {
+  assert.equal(hintsAt(null).length, 2);
+});
+check("老存档只有哈希 sceneId 时，按场景名解析出地点 id", () => {
+  const texts = hintsAt({ id: "loc-77e60891", name: "西埠三号仓" }).map(
+    (hint) => hint.text,
+  );
+  assert.ok(texts.some((text) => text.includes("装船底单")), JSON.stringify(texts));
+  assert.ok(
+    !texts.some((text) => text.includes("找阿鬼")),
+    `老存档也必须过滤：${JSON.stringify(texts)}`,
+  );
+});
+check("阿鬼在身边时，提供「问身边阿鬼」的提示而非「去渡口找」", () => {
+  // find-missing-clerk 需要 follow-first-lead 已完成
+  const quest = ["show-ferry-ticket", "learn-warehouse-number", "follow-first-lead"];
+  const texts = planInvestigation(makeQuest(quest), "嗯。", "player", [], atWarehouse)
+    .availableHints.map((hint) => hint.text);
+  assert.ok(texts.some((text) => text.includes("身边的阿鬼")), JSON.stringify(texts));
+});
+
+console.log("\n[引导] 弱证据兜底（人在现场时不再卡死）");
+check("已站在仓库里、正文没写「抵达」也能完成 follow-first-lead", () => {
+  const quest = makeQuest(["show-ferry-ticket", "learn-warehouse-number"]);
+  const narrative =
+    "门缝外的人影挪了一步，蜡印那层亮光被踩进阴影里。阿鬼仍贴着门框，肩没动。";
+  const updates = restrictCaseUpdates([], quest, ["follow-first-lead"], narrative);
+  assert.equal(updates.length, 1, JSON.stringify(updates));
+  assert.deepEqual(
+    updates[0].objectives.map((objective) => objective.id),
+    ["follow-first-lead"],
+  );
+  assert.equal(updates[0].objectives[0].evidence, "weak");
+});
+check("正文明确写了「抵达」时用强证据（不标记 weak）", () => {
+  const quest = makeQuest(["show-ferry-ticket", "learn-warehouse-number"]);
+  const narrative = "你到达了西埠三号仓，仓门边的灯还亮着。";
+  const updates = restrictCaseUpdates([], quest, ["follow-first-lead"], narrative);
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].objectives[0].evidence, undefined);
+});
+check("正文没提到相关名词时不落账（弱证据也有底线）", () => {
+  const quest = makeQuest(["show-ferry-ticket", "learn-warehouse-number"]);
+  const narrative = "沈曼低头理了理披肩，没有回答。";
+  const updates = restrictCaseUpdates([], quest, ["follow-first-lead"], narrative);
+  assert.deepEqual(updates, []);
 });
 
 console.log("\n[P0-4] 抵达叙述仍不能勾掉目标（restrictCaseUpdates 双保险）");

@@ -83,6 +83,22 @@ const travelVerb =
 const travelQuestion =
   /该不该|要不要|是否|能不能|可不可以|去.{0,8}(?:吗|么|呢)|[？?]\s*$/u;
 
+/**
+ * 把场景信息解析成地点 id。
+ * 优先用 `scene.id`（新记录是 placeId）；老存档只有哈希 id，按显示名反查。
+ *
+ * @param {{ id?: string, name?: string } | null | undefined} scene
+ * @returns {string}
+ */
+function resolveSceneId(scene) {
+  const rawId = typeof scene?.id === "string" ? scene.id : "";
+  if (rawId && sceneById(rawId)) return rawId;
+  const byName = matchPlaceScene(
+    typeof scene?.name === "string" ? scene.name : "",
+  );
+  return byName?.id ?? rawId;
+}
+
 /** 前端地图提交的结构化标记：`【前往:warehouse】…` */
 const travelMarker = /【前往[:：]\s*([\p{L}\p{N}_-]+)\s*】/u;
 
@@ -195,8 +211,9 @@ export function summarizeDisclosed(history) {
  * @param {unknown} rawMessage
  * @param {string | undefined} origin
  * @param {readonly unknown[]} [history]
+ * @param {{ id?: string, name?: string } | null} [scene] 当前场景（scene-context@1）
  */
-export function planInvestigation(quest, rawMessage, origin, history) {
+export function planInvestigation(quest, rawMessage, origin, history, scene) {
   const message = String(rawMessage ?? "")
     .normalize("NFKC")
     .trim();
@@ -275,6 +292,14 @@ export function planInvestigation(quest, rawMessage, origin, history) {
   // 的快捷选项，所以它需要的是"当前解锁、还没完成的目标"——凡是前置已达成、
   // 尚未完成的目标都算。`quests.yaml` 的 `hint` 文本本来就是精确可触发的
   // （玩家原样发送即可命中对应目标），最适合做选项底稿。
+  //
+  // 场景过滤：hint 可以标 `scene: warehouse` 这类地点 id。玩家已经在那个地点时，
+  // "去某地找某人"的提示会误导（"阿鬼就在你旁边，为什么还让我去码头"），
+  // 因此标注了其它场景的提示直接丢弃。未标注场景的提示视为通用，始终保留。
+  //
+  // 老存档的 `stage/current` 没有 `placeId`，`id` 是地点文本的哈希（`loc-…`）；
+  // 这时按场景显示名反查地点 id，保证过滤对既有存档也生效。
+  const sceneId = resolveSceneId(scene);
   const availableHints = objectives
     .filter(
       ({ id, done: finished, hintAfter = [] }) =>
@@ -283,6 +308,11 @@ export function planInvestigation(quest, rawMessage, origin, history) {
     .flatMap(({ id, hint = [] }) =>
       (Array.isArray(hint) ? hint : [])
         .filter((choice) => typeof choice?.text === "string")
+        .filter((choice) => {
+          const tag = typeof choice?.scene === "string" ? choice.scene : "";
+          if (!tag || !sceneId) return true;
+          return tag === sceneId;
+        })
         .map(({ text }) => ({ objectiveId: id, text })),
     )
     .slice(0, 4);
@@ -388,6 +418,27 @@ const narrativeEvidence = {
     ),
 };
 
+// 弱证据：玩家这句话已经命中了目标的行动规则（`allowed`），但正文可能没有
+// 出现那些"标准措辞"——玩家已经在现场时，叙事不会再写"你到达了三号仓"。
+// 只要求正文提到了这个目标的核心名词、且没有被否定句过滤掉，就认为玩家
+// 确实做成了这件事。否则目标会永久卡死（真实案例：玩家站在三号仓里，
+// 但 `follow-first-lead` 因为正文没有"到达"字样而永远不完成）。
+const narrativeWeakEvidence = {
+  "learn-warehouse-number": (text) =>
+    /三号仓|记号|三角|票孔|夜班/u.test(text),
+  "follow-first-lead": (text) => /三号仓|西埠|阿鬼/u.test(text),
+  "obtain-warehouse-slip": (text) => /底单|装船单|单据|副本|抄/u.test(text),
+  "obtain-shipping-ledger": (text) => /船运[簿薄]|抄本|账[本簿]|抄/u.test(text),
+  "find-missing-clerk": (text) =>
+    /阿鬼/u.test(text) && /周砚生|目击|亲眼|看见|去向|方向/u.test(text),
+  "locate-missing-clerk": (text) =>
+    /周砚生/u.test(text) && /找到|见|棚|带路|藏/u.test(text),
+  "verify-shipping-records": (text) =>
+    /核对|对照|不符|空箱|救济|货物/u.test(text),
+  "protect-witness": (text) => /护送|安置|保护|安全|离开/u.test(text),
+  "resolve-case": (text) => /见报|刊登|封存|留底|报道/u.test(text),
+};
+
 function confirmedFromNarrative(mainQuest, allowed, narrative) {
   const text = narrative
     .split(/[。！？!?\n]/u)
@@ -408,11 +459,18 @@ function confirmedFromNarrative(mainQuest, allowed, narrative) {
     if (
       objective.done ||
       !allowed.includes(objective.id) ||
-      !(objective.hintAfter ?? []).every((id) => completed.has(id)) ||
-      !narrativeEvidence[objective.id]?.(text)
+      !(objective.hintAfter ?? []).every((id) => completed.has(id))
     )
       continue;
-    confirmed.push({ id: objective.id, text: objective.text, done: true });
+    const strong = narrativeEvidence[objective.id]?.(text) === true;
+    const weak = !strong && narrativeWeakEvidence[objective.id]?.(text) === true;
+    if (!strong && !weak) continue;
+    confirmed.push({
+      id: objective.id,
+      text: objective.text,
+      done: true,
+      ...(weak ? { evidence: "weak" } : {}),
+    });
     break;
   }
   return confirmed;

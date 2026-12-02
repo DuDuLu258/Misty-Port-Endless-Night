@@ -31,6 +31,8 @@ export default async function handler(ctx) {
     return { outcome: "success", value: {} };
   const quest = await ctx.store.getPluginData("quests", wugangCaseId);
   const history = await recentAssistantTexts(ctx);
+  // 当前场景（来自 scene-stage 的 scene-context@1）；缺失时按"位置未知"处理。
+  const scene = ctx.inputs?.scene?.value;
   return {
     outcome: "success",
     value: {
@@ -39,6 +41,7 @@ export default async function handler(ctx) {
         ctx.playerMessage,
         ctx.execution?.origin,
         history,
+        scene,
       ),
     },
   };

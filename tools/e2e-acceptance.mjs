@@ -230,6 +230,11 @@ try {
     Array.isArray(stage0?.npcs) && stage0.npcs.includes("npc-shen-man"),
     JSON.stringify(stage0?.npcs),
   );
+  check(
+    "stage/current 带出地点 id（提示按场景过滤依赖它）",
+    stage0?.placeId === "backstage",
+    JSON.stringify(stage0?.placeId),
+  );
 
   const quest0 = await pluginData(sessionId, "core-quest", "quests", "missing-clerk");
   const doneOf = (quest) =>
@@ -361,6 +366,11 @@ try {
     "舞厅没有常驻 NPC（名单为空即不限制）",
     !Array.isArray(stage5?.npcs) || stage5.npcs.length === 0,
     JSON.stringify(stage5?.npcs),
+  );
+  check(
+    "切换场景后 placeId 同步更新",
+    stage5?.placeId === "dance-floor",
+    JSON.stringify(stage5?.placeId),
   );
   check("移动回合的正文长度正常（不是模板）", turn5.length > 60, `${turn5.length} 字`);
   const quest5 = await pluginData(sessionId, "core-quest", "quests", "missing-clerk");

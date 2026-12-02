@@ -6,10 +6,13 @@ import { WUGANG_GUIDANCE_SERVER_SETTING } from "@covel/shared";
 import { productWorldId } from "./product-world.js";
 import { resolveContainedPath } from "./world-data/safe-path.js";
 import { resolveWorldRoot } from "./world-data/session-import/utils.js";
+// 地点表与意图层共用同一份权威数据（core-quest 的插件库）。
+// 只读它的纯函数，不碰插件运行时。
+import { matchPlaceScene } from "../plugins/core-quest/lib/wugang-places.js";
 const mainQuestId = "missing-clerk";
 const questPlugin = "core-quest";
 const questNamespace = "quests";
-const guidanceVersion = 1;
+const guidanceVersion = 2;
 const progressPlugins = ["world-ir", questPlugin];
 // 引导整改：框架自带的默认值是 20 回合，对"试玩十分钟"来说等于永远不出提示。
 // 这里把**产品默认**降到 3 回合；玩家在「设置 → 剧情提示」里存过的值仍然优先
@@ -21,7 +24,7 @@ const objectiveSchema = z.object({
   done: z.boolean().optional(),
   completedTurn: z.number().int().nonnegative().optional(),
   hintAfter: z.array(z.string()).optional(),
-  hint: z.array(z.object({ text: z.string().trim().min(1) })).min(1).max(4).optional()
+  hint: z.array(z.object({ text: z.string().trim().min(1), scene: z.string().optional() })).min(1).max(4).optional()
 }).passthrough();
 const questSchema = z.object({
   id: z.literal(mainQuestId),
@@ -34,13 +37,15 @@ const questSchema = z.object({
 }).passthrough();
 const stageSchema = z.object({
   enteredTurn: z.number().int().nonnegative().optional(),
+  placeId: z.string().optional(),
+  name: z.string().optional(),
   turnId: z.string().optional(),
   updatedAt: z.iso.datetime().optional()
 });
 function isWugangSession(session) {
   return productWorldId() === "wugang-changye" && session.worldId === "wugang-changye";
 }
-function wugangChoices(quest, turn, sceneEnteredTurn = 0, turnLimit = STALLED_TURNS_DEFAULT) {
+function wugangChoices(quest, turn, sceneEnteredTurn = 0, turnLimit = STALLED_TURNS_DEFAULT, placeId = "") {
   if (!quest || quest.status && quest.status !== "active") return [];
   const completed = /* @__PURE__ */ new Map();
   let stalledSince = sceneEnteredTurn;
@@ -62,7 +67,9 @@ function wugangChoices(quest, turn, sceneEnteredTurn = 0, turnLimit = STALLED_TU
       availableSince = Math.max(availableSince, completedOn);
     }
     if (turn - availableSince < turnLimit) return [];
-    return objective.hint.map(({ text }, index) => ({
+    // 场景过滤：标注了 scene 的提示只在对应地点给出，避免"人已经在仓库，
+    // 还提示你去码头找他"。未标注的提示视为通用。
+    return objective.hint.filter(({ scene }) => !scene || !placeId || scene === placeId).map(({ text }, index) => ({
       id: `wugang:${objective.id}:${index}`,
       text
     }));
@@ -107,8 +114,22 @@ async function readWugangChoices(store, session) {
     quest,
     session.completedPlayerTurns,
     enteredTurn,
-    turnLimit
+    turnLimit,
+    resolvePlaceId(stage)
   );
+}
+
+/**
+ * 当前地点 id。新记录用 `placeId`；老存档只有哈希 `sceneId`，
+ * 按场景显示名反查地点表，保证提示的场景过滤对既有存档也生效。
+ *
+ * @param {{ placeId?: string, enteredTurn?: number } | undefined} stage
+ * @returns {string}
+ */
+function resolvePlaceId(stage) {
+  if (typeof stage?.placeId === "string" && stage.placeId) return stage.placeId;
+  const name = typeof stage?.name === "string" ? stage.name : "";
+  return name ? (matchPlaceScene(name)?.id ?? "") : "";
 }
 async function prepareWugangGuidance(store, session, worldsDirs) {
   if (!isWugangSession(session)) return session;
