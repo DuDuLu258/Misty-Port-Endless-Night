@@ -189,8 +189,12 @@ check("allowed 列表与解锁条件一致", () => {
 });
 
 console.log("\n[P0-2] 对话不再整段短路");
-check("guard 不再接管任何回合", () => {
-  assert.deepEqual(guard({ playerMessage: "我问她票边长什么样" }), { skip: false });
+await checkAsync("guard 不再接管任何回合", async () => {
+  assert.deepEqual(await guard({ playerMessage: "我问她票边长什么样" }), { skip: false });
+});
+check("guard 返回 Promise（框架以 guard(ctx).then(...) 调用）", () => {
+  const result = guard({ playerMessage: "x" });
+  assert.equal(typeof result?.then, "function", "guard 必须是 async 函数，否则 chat-mode-narrator 整轮失败");
 });
 check("chat 回合的 directive 含反重复条款", () => {
   const result = plan(["show-ferry-ticket", "learn-warehouse-number", "follow-first-lead"], "你好。");

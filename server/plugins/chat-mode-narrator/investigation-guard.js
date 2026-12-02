@@ -20,8 +20,12 @@
  * 保留此文件（而不是删掉 `guard` 声明）是为了改动可逆：需要恢复时把下面的
  * 返回值换回原来的分流逻辑即可。
  *
+ * 注意：框架以 `guard(ctx).then(...)` 调用本函数，**必须返回 Promise**。
+ * 写成同步函数会让整个 chat-mode-narrator runtime 直接失败
+ * （`guard(...).then is not a function`），表现为每回合都没有正文。
+ *
  * @type {import("@covel/plugin-handlers-utils").PluginFunctionHandler}
  */
-export default function guard() {
+export default async function guard() {
   return { skip: false };
 }
