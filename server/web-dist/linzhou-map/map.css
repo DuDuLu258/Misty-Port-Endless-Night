@@ -576,3 +576,91 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+/* ── 窄屏 / 手机（≤640px）：工具栏换行、场景占满宽度、对话框贴边 ── */
+@media (max-width: 640px) {
+  .wg-map-tools {
+    top: 4.3rem;
+    left: 0.35rem;
+    right: 0.35rem;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+  .wg-map-tools button {
+    padding: 0.4rem 0.6rem;
+    min-height: 2.1rem;
+    font-size: calc(0.78rem * var(--wg-ui-scale, 1));
+    white-space: nowrap;
+  }
+  .wg-map-tools .wg-objective {
+    order: 10;
+    max-width: 100%;
+    font-size: calc(0.72rem * var(--wg-ui-scale, 1));
+  }
+  .wg-map-tools output {
+    order: 11;
+    max-width: 100%;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.45;
+    font-size: calc(0.72rem * var(--wg-ui-scale, 1));
+  }
+  /* 场景区域仍沿用 1000px 断点的「上方画面 / 下方对话」布局，只收紧边距 */
+  .wg-field {
+    inset: 5.4rem 0.4rem 40%;
+  }
+  .wg-field-bar {
+    font-size: 0.72rem;
+    padding: 0.3rem 0.45rem;
+  }
+  .wg-field-actions button {
+    min-height: 2.1rem;
+    padding: 0.4rem 0.6rem;
+  }
+  /* 对话框：贴边、可滚动、控件更大 */
+  .wg-map-dialog {
+    width: calc(100vw - 0.8rem);
+    max-height: calc(100dvh - 0.8rem);
+  }
+  .wg-map-dialog > header {
+    padding: 0.65rem 0.8rem;
+  }
+  .wg-locations {
+    padding: 0.6rem 0.7rem;
+  }
+  .wg-settings {
+    padding: 0.6rem 0.7rem 0.2rem;
+  }
+  .wg-setting-head {
+    gap: 0.6rem;
+  }
+  .wg-setting-label {
+    white-space: nowrap;
+    font-size: calc(0.8rem * var(--wg-ui-scale, 1));
+  }
+  .wg-setting-range input[type="range"] {
+    width: 7.2rem;
+  }
+  .wg-setting-value {
+    min-width: 2.6rem;
+  }
+  .wg-setting-row select {
+    max-width: 9.5rem;
+  }
+  .wg-settings + .wg-locations {
+    padding: 0 0.7rem 0.8rem;
+  }
+  .wg-interactions {
+    grid-template-columns: 1fr;
+  }
+  .wg-scene {
+    min-width: 0;
+    width: 100%;
+  }
+}
+/* 场景画面顶部按工具栏实测高度让位（窄屏工具栏会换行成三行）。
+   放在所有断点之后：只覆盖 top，其余边距仍由各断点决定。 */
+.wg-field {
+  top: calc(var(--wg-tools-top, 3.3rem) + var(--wg-tools-height, 3rem) + 0.4rem);
+}

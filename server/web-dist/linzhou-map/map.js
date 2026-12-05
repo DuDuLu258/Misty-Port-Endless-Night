@@ -127,6 +127,18 @@ function dialog(title) {
 
 function updateNotice(message) {
   if (toolbar) toolbar.querySelector("output").textContent = message;
+  syncToolbarMetrics();
+}
+
+/**
+ * 让场景画面给工具栏让位：工具栏在窄屏会换行成三行（按钮/目标/提示），
+ * 固定 inset 会压住画面顶部。这里把实测的 top + height 写成 CSS 变量，
+ * 由 `.wg-field { top: ... }` 使用；提示收起/目标隐藏/窗口尺寸变化时都要重算。
+ */
+function syncToolbarMetrics() {
+  if (!toolbar || !stage) return;
+  stage.style.setProperty("--wg-tools-top", toolbar.offsetTop + "px");
+  stage.style.setProperty("--wg-tools-height", toolbar.offsetHeight + "px");
 }
 
 // 引导整改：把「当前目标」常驻在舞台左上角，让玩家随时知道这一阶段要做什么。
@@ -146,6 +158,7 @@ function updateObjective() {
   objectiveEl.textContent = text;
   objectiveEl.hidden = !text;
   objectiveEl.title = text;
+  syncToolbarMetrics();
 }
 
 const howToPlay = [
@@ -1033,8 +1046,15 @@ function mount() {
   toolbar = document.createElement("div");
   toolbar.className = "wg-map-tools";
   const notice = document.createElement("output");
+  // 窄屏工具栏空间紧张：提示只留一句，避免把场景画面往下挤。
+  const narrowScreen =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(max-width: 640px)").matches;
   notice.textContent =
-    oldNotice || "在下方对话栏直接写下你想做的事；点「玩法」看操作说明。";
+    oldNotice ||
+    (narrowScreen
+      ? "写下想做的事；点「玩法」看说明。"
+      : "在下方对话栏直接写下你想做的事；点「玩法」看操作说明。");
   objectiveEl = document.createElement("span");
   objectiveEl.className = "wg-objective";
   objectiveEl.hidden = true;
@@ -1048,18 +1068,21 @@ function mount() {
   toolbar.append(mapButton, helpButton, settingsButton, objectiveEl, notice);
   stage.append(toolbar);
   applySettings();
+  syncToolbarMetrics();
   // 首次提示：按设置决定是否显示，做过一次行动后自动收起。
   if (!mapSettings.showTips) notice.textContent = "";
   else if (mapSettings.autoHideTips) {
     window.setTimeout(() => {
       if (!toolbar || !notice.textContent.startsWith("在下方对话栏")) return;
       notice.textContent = "";
+      syncToolbarMetrics();
     }, 12000);
   }
   paintStage();
   queueMicrotask(refresh);
 }
 
+window.addEventListener("resize", () => syncToolbarMetrics());
 const observer = new MutationObserver(mount);
 observer.observe(document.querySelector("#root"), {
   childList: true,

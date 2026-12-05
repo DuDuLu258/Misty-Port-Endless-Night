@@ -1,4 +1,4 @@
-/**
+﻿/**
  * UI 预览截图：新建临时会话 → 直接写入 stage/current 与 quests（不调用模型）
  * → 用无头 Chrome 打开 /session?sid=… 并截图。
  *
@@ -181,17 +181,17 @@ async function screenshot(url, outPath, cookies) {
       sessionId,
     );
   }
-  if (PRESET && PRESETS[PRESET]) {
-    await send(
-      "Page.addScriptToEvaluateOnNewDocument",
-      {
-        source: `try { localStorage.setItem("wugang.map.settings.v1", ${JSON.stringify(
-          JSON.stringify(PRESETS[PRESET]),
-        )}); } catch (error) {}`,
-      },
-      sessionId,
-    );
-  }
+  // 预览必须可复现：默认清掉上一轮留下的地图设置，只有显式 --preset 才写入。
+  const presetJson = PRESET && PRESETS[PRESET] ? JSON.stringify(PRESETS[PRESET]) : null;
+  await send(
+    "Page.addScriptToEvaluateOnNewDocument",
+    {
+      source: presetJson
+        ? `try { localStorage.setItem("wugang.map.settings.v1", ${JSON.stringify(presetJson)}); } catch (error) {}`
+        : `try { localStorage.removeItem("wugang.map.settings.v1"); } catch (error) {}`,
+    },
+    sessionId,
+  );
   await send("Page.navigate", { url }, sessionId);
   await sleep(WAIT);
   if (CLICKS.length) {
@@ -244,6 +244,7 @@ async function screenshot(url, outPath, cookies) {
           "    buttons: toolbar ? [...toolbar.querySelectorAll('button')].map((b) => b.textContent) : [],",
           "    dialogs: [...document.querySelectorAll('dialog')].map((d) => ({ cls: d.className, open: d.open, title: d.querySelector('h2') ? d.querySelector('h2').textContent : '' })),",
           "    dialogButtons: [...document.querySelectorAll('dialog button')].map((b) => b.textContent.trim()).slice(0, 40),",
+          "    rects: (() => { const t = document.querySelector('.wg-map-tools'); const f = document.querySelector('.wg-field'); const c = document.querySelector('.wg-field canvas'); const r = (e) => e ? e.getBoundingClientRect() : null; const cst = f ? getComputedStyle(f) : null; return { toolbar: r(t), field: r(f), canvas: r(c), fieldInset: cst ? { top: cst.top, right: cst.right, bottom: cst.bottom, left: cst.left } : null, rootFont: getComputedStyle(document.documentElement).fontSize }; })(),",
           "  });",
           "})()",
         ].join("\n"),
