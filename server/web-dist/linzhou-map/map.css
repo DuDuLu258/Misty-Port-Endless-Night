@@ -664,3 +664,14 @@
 .wg-field {
   top: calc(var(--wg-tools-top, 3.3rem) + var(--wg-tools-height, 3rem) + 0.4rem);
 }
+/* ── 键盘焦点可见（方向键导航）────────────────────────────────── */
+.wg-pin:focus-visible,
+.wg-scene:focus-visible,
+.wg-interaction:focus-visible,
+.wg-map-dialog button:focus-visible {
+  outline: 2px solid #ffdc9d;
+  outline-offset: 2px;
+}
+.wg-pin:focus-visible {
+  outline-offset: 3px;
+}

@@ -247,10 +247,17 @@ function openInteractions() {
   const tip = document.createElement("p");
   tip.className = "wg-map-legend";
   tip.textContent =
-    "走进场景靠近目标按 E 也可以；列表里的入口用于不想走动时直接发起互动。";
+    "方向键切换 · 回车确认；走进场景靠近目标按 E 也可以，列表里的入口用于不想走动时直接发起互动。";
   body.append(tip);
   detailDialog.append(body);
+  detailDialog.addEventListener("keydown", (event) => {
+    const items = [
+      ...detailDialog.querySelectorAll(".wg-interaction:not([disabled])"),
+    ];
+    keyboardCycle(event, [items]);
+  });
   detailDialog.showModal();
+  detailDialog.querySelector(".wg-interaction:not([disabled])")?.focus();
 }
 
 function settingRow(label, hint, control) {
@@ -512,7 +519,7 @@ function paintMap() {
   const legend = document.createElement("p");
   legend.className = "wg-map-legend";
   legend.textContent =
-    "亮色＝可前往 · 暗色＝尚未发现 · 金框＝当前位置；点地点查看它下面的场景。";
+    "亮色＝可前往 · 暗色＝尚未发现 · 金框＝当前位置；点地点查看它下面的场景。方向键切换 · 回车确认。";
   const position = document.createElement("output");
   position.textContent =
     "当前位置 · " + (sceneState.location || "等待剧情确认");
@@ -524,6 +531,43 @@ function lockReasonOf(requires) {
   if (!requires) return "";
   const objective = sceneState.objectives.find((item) => item.id === requires);
   return objective?.text ? "需先：" + objective.text : "尚未发现线索";
+}
+
+/**
+ * 键盘导航：方向键在两个按钮组之间移动焦点，回车由原生 button 激活。
+ * 左/右切地图节点，上/下切当前节点下的场景；没有场景可选时退化为循环。
+ */
+function keyboardCycle(event, groups) {
+  const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
+  const vertical = event.key === "ArrowUp" || event.key === "ArrowDown";
+  if (!horizontal && !vertical && event.key !== "Home" && event.key !== "End") {
+    return false;
+  }
+  // 左右在给定组内横向切换，上下在第二组内切换；组为空时退化为第一组。
+  const primary = Array.isArray(groups?.[0]) ? groups[0] : [];
+  const secondary = Array.isArray(groups?.[1]) ? groups[1] : [];
+  const group = horizontal
+    ? primary.length > 0
+      ? primary
+      : secondary
+    : secondary.length > 0
+      ? secondary
+      : primary;
+  if (group.length === 0) return false;
+  const active = document.activeElement;
+  const index = group.indexOf(active);
+  const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
+  const next =
+    event.key === "Home"
+      ? group[0]
+      : event.key === "End"
+        ? group[group.length - 1]
+        : index < 0
+          ? group[0]
+          : group[(index + (forward ? 1 : -1) + group.length) % group.length];
+  event.preventDefault();
+  next?.focus();
+  return true;
 }
 
 function openMap() {
@@ -538,6 +582,11 @@ function openMap() {
     const locations = document.createElement("div");
     locations.className = "wg-locations";
     map.append(city, locations);
+    map.addEventListener("keydown", (event) => {
+      const pins = [...map.querySelectorAll(".wg-pin")];
+      const scenes = [...map.querySelectorAll(".wg-scene:not([disabled])")];
+      keyboardCycle(event, [pins, scenes]);
+    });
   }
   renderedMapKey = undefined;
   map.showModal();

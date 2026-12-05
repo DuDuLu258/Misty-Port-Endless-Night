@@ -32,6 +32,7 @@ const HEIGHT = Number(argOf("--height", "960"));
 const WAIT = Number(argOf("--wait", "6000"));
 const CLICK = argOf("--click", "");
 const CLICKS = (argOf("--clicks", "") || CLICK).split(",").map((s) => s.trim()).filter(Boolean);
+const KEYS = (argOf("--keys", "") || "").split(",").map((s) => s.trim()).filter(Boolean);
 const EVAL = argOf("--eval-js", "");
 const PROBE = args.includes("--probe");
 const PRESET = argOf("--preset", "");
@@ -228,6 +229,27 @@ async function screenshot(url, outPath, cookies) {
       }
       console.log("点击「" + wanted + "」:", outcome);
       await sleep(600);
+    }
+  }
+
+  if (KEYS.length) {
+    await send("Runtime.enable", {}, sessionId);
+    for (const key of KEYS) {
+      const pressed = await send(
+        "Runtime.evaluate",
+        {
+          expression: `(() => {
+            const target = document.activeElement ?? document.body;
+            target.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify("__KEY__")}, bubbles: true }));
+            const now = document.activeElement;
+            return ((now?.textContent ?? "") + " | " + (now?.className ?? "")).trim().slice(0, 80);
+          })()`.replace(JSON.stringify("__KEY__"), JSON.stringify(key)),
+          returnByValue: true,
+        },
+        sessionId,
+      );
+      console.log("按键 " + key + " → 焦点:", pressed.result?.value);
+      await sleep(250);
     }
   }
 
