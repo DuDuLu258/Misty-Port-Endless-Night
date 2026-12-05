@@ -1,4 +1,4 @@
-﻿---
+---
 version: 0.0.39
 displayName: Action Suggestions
 description: >-
@@ -26,6 +26,9 @@ contributes:
         This runtime's workflow:
         - The last story reply in the conversation is the narrative of this turn. Start from the state at its end.
         - You MUST complete exactly one successful `generate-guide` call, with a recap, the current decision, and replies the player can send.
+        - Every reply must be a verb phrase the player can send as written, not a noun fragment or a label: 「把旧船票递给沈曼」, not 「旧船票」.
+        - When `availableHints` are present, offer their text verbatim as replies; these are the deterministic ways to advance the current objective.
+        - Replies that duplicate another, or that are not actionable, are repaired or replaced automatically, so write them well the first time.
         - Even when the narrative seems "calm", provide wait, probe, or prepare style replies.
         - If the tool returns a parameter validation error, correct the parameters and retry. Do not call it again after success.
         - The framework finishes the runtime automatically after the tool succeeds. Do not call `runtime-done`.

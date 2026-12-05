@@ -1,4 +1,4 @@
-﻿---
+---
 contributes:
   prompt:
     - content: |
@@ -19,7 +19,9 @@ contributes:
 
 更早的消息和压缩摘要是写 `recap` 用的背景。不能把其他 runtime 的工作指令当成故事事实。不要把 `source` 元数据写进给玩家看的文字。
 
-`runtime-inputs.investigation.value` 是本回合的案情数据：`allowed` 是本轮这句话已经匹配到的目标，`availableHints` 是**下一步真正可执行**的动作参考句（来自任务数据，玩家原样发送即可推进）。`availableHints` 非空时，`prompts` 里至少两条必须依据其中某一句来写：保留它的动作和对象，只按玩家口吻调措辞。不要把这些选项改写成只追问细节、不带动作的句子。
+`runtime-inputs.investigation.value` 是本回合的案情数据：`allowed` 是本轮这句话已经匹配到的目标，`availableHints` 是**下一步真正可执行**的动作参考句（来自任务数据，玩家原样发送即可推进）。`availableHints` 非空时，`prompts` 里至少两条必须**原样**使用其中某一句——core-quest 按文本精确识别这些句子，改一个字就可能失效。其余短句再按玩家口吻自由写。不要把这些选项改写成只追问细节、不带动作的句子。
+
+工具会做一次确定性整理：重复的短句被去掉，没被覆盖的 `availableHints` 会被原样补进选项，因此优先自己写好，别指望工具兜底。
 
 ## 步骤
 

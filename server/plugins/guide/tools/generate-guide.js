@@ -3,6 +3,7 @@ import {
   makeProposal,
   withPendingProposals,
 } from "@covel/plugin-handlers-utils";
+import { repairGuidePrompts } from "../lib/prompt-repair.js";
 
 const KIND_CONFIG = {
   observe: { icon: "eye", color: "blue" },
@@ -116,10 +117,14 @@ export default function ({ tool, z }) {
     ),
     execute: async (params, context) => {
       const now = new Date().toISOString();
-      const prompts = params.prompts.slice(0, 6).map((prompt) => {
+      // 程序化整理快捷选项：去重、补动作标签、把 core-quest 的可用提示原样
+      // 补进选项（点了一定能推进），不足 3 条时用通用动作补齐。
+      // `investigation` 是本 runtime 声明的可选输入，缺失时退化为只做去重。
+      const caseTurn = context.inputSlots?.investigation?.value ?? null;
+      const prompts = repairGuidePrompts(params.prompts, caseTurn).map((prompt) => {
         // A reply without a kind shows without a tag.
         if (!prompt.kind) return { text: prompt.text };
-        const config = KIND_CONFIG[prompt.kind];
+        const config = KIND_CONFIG[prompt.kind] ?? KIND_CONFIG.observe;
         return {
           kind: prompt.kind,
           label: kindLabel(context, prompt.kind),

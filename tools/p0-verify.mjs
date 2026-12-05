@@ -1,4 +1,4 @@
-﻿/**
+/**
  * P0 整改离线回归验证（不启动服务器、不调用模型、不读写玩家数据）。
  *
  * 运行：runtime\node.exe tools\p0-verify.mjs
@@ -49,6 +49,10 @@ import {
   places,
   sceneUnlocked,
 } from "../server/web-dist/linzhou-map/places.js";
+import {
+  inferPromptKind,
+  repairGuidePrompts,
+} from "../server/plugins/guide/lib/prompt-repair.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const questsPath = `${here}../server/worlds/wugang-changye/data/quests.yaml`;
@@ -759,6 +763,76 @@ await checkAsync("前端 places.js 已按 places.yaml 重新生成（未手改�
     encoding: "utf8",
   });
   assert.equal(result.status, 0, (result.stderr || result.stdout || "").trim());
+});
+
+// ── guide 快捷选项的确定性整理 ──────────────────────────────────────
+const hintTurn = {
+  availableHints: [
+    { text: "我拿出旧船票给沈曼看。", scene: "backstage" },
+    { text: "我问沈曼票边的三角孔指向哪里。", scene: "backstage" },
+  ],
+};
+
+check("重复选项会被去掉（忽略标点空白）", () => {
+  const repaired = repairGuidePrompts(
+    [
+      { text: "把旧船票递给沈曼。" },
+      { text: "把旧船票递给沈曼" },
+      { text: "问沈曼昨晚谁来过。" },
+      { text: "去后台门口看看。" },
+    ],
+    null,
+  );
+  assert.equal(repaired.length, 3);
+  assert.equal(repaired[0].text, "把旧船票递给沈曼。");
+});
+
+check("没被覆盖的 availableHints 会原样补进选项", () => {
+  const repaired = repairGuidePrompts(
+    [
+      { text: "问沈曼昨晚谁来过。" },
+      { text: "去后台门口看看。" },
+      { text: "等沈曼先开口。" },
+    ],
+    hintTurn,
+  );
+  const texts = repaired.map((prompt) => prompt.text);
+  // 原样保留：core-quest 用精确文本匹配
+  assert.ok(texts.includes("我拿出旧船票给沈曼看。"));
+  assert.ok(texts.includes("我问沈曼票边的三角孔指向哪里。"));
+  assert.ok(repaired.length <= 6);
+});
+
+check("模型已经写入的提示不会重复添加", () => {
+  const repaired = repairGuidePrompts(
+    [
+      { text: "我拿出旧船票给沈曼看。" },
+      { text: "我问沈曼票边的三角孔指向哪里。" },
+      { text: "先看看四周。" },
+    ],
+    hintTurn,
+  );
+  assert.equal(repaired.length, 3);
+});
+
+check("选项不足 3 条时用通用动作补齐", () => {
+  const repaired = repairGuidePrompts([{ text: "等一下。" }], null);
+  assert.ok(repaired.length >= 3);
+  assert.ok(repaired.every((prompt) => prompt.text.trim().length > 0));
+});
+
+check("选项最多 6 条", () => {
+  const many = Array.from({ length: 9 }, (_, index) => ({
+    text: `这是第 ${index + 1} 条不同的行动短句。`,
+  }));
+  assert.equal(repairGuidePrompts(many, hintTurn).length, 6);
+});
+
+check("kind 推断：问句/移动/社交/默认", () => {
+  assert.equal(inferPromptKind("问她昨晚看到了什么？"), "ask");
+  assert.equal(inferPromptKind("前往西埠渡口找阿鬼。"), "act");
+  assert.equal(inferPromptKind("把旧船票递给沈曼。"), "social");
+  assert.equal(inferPromptKind("看一眼化妆台。"), "observe");
 });
 
 console.log(`\n${failed === 0 ? "全部通过" : "存在失败"}：${passed} passed, ${failed} failed\n`);
