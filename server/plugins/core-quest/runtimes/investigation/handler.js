@@ -1,4 +1,20 @@
 import { planInvestigation, wugangCaseId } from "../../lib/wugang-intent.js";
+import { normalizePlaceRecords } from "../../lib/wugang-places.js";
+
+/**
+ * 读取建存档时导入的地点表（世界数据 `places@1`）。
+ * 旧存档没有这份数据，返回 null 让 lib 回退到内置常量。
+ *
+ * @param {import("@covel/plugin-handlers-utils").PluginFunctionContext} ctx
+ */
+async function importedPlaces(ctx) {
+  try {
+    const rows = await ctx.store?.listPluginData?.("places");
+    return normalizePlaceRecords(rows ?? []);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * 读取最近几轮助手正文，供「已披露话题台账」使用（S2）。
@@ -33,6 +49,8 @@ export default async function handler(ctx) {
   const history = await recentAssistantTexts(ctx);
   // 当前场景（来自 scene-stage 的 scene-context@1）；缺失时按"位置未知"处理。
   const scene = ctx.inputs?.scene?.value;
+  // 地点表以世界数据为准（places@1），没有导入数据时 lib 自动回退常量。
+  const places = await importedPlaces(ctx);
   return {
     outcome: "success",
     value: {
@@ -42,6 +60,7 @@ export default async function handler(ctx) {
         ctx.execution?.origin,
         history,
         scene,
+        places,
       ),
     },
   };

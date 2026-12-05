@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+﻿import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
 import { z } from "zod";
@@ -8,7 +8,10 @@ import { resolveContainedPath } from "./world-data/safe-path.js";
 import { resolveWorldRoot } from "./world-data/session-import/utils.js";
 // 地点表与意图层共用同一份权威数据（core-quest 的插件库）。
 // 只读它的纯函数，不碰插件运行时。
-import { matchPlaceScene } from "../plugins/core-quest/lib/wugang-places.js";
+import {
+  matchPlaceScene,
+  normalizePlaceRecords,
+} from "../plugins/core-quest/lib/wugang-places.js";
 const mainQuestId = "missing-clerk";
 const questPlugin = "core-quest";
 const questNamespace = "quests";
@@ -78,11 +81,16 @@ function wugangChoices(quest, turn, sceneEnteredTurn = 0, turnLimit = STALLED_TU
 async function readWugangChoices(store, session) {
   if (!isWugangSession(session) || session.status !== "active" || session.phase !== "playing")
     return [];
-  const [questRow, stageRow, settings] = await Promise.all([
+  const [questRow, stageRow, settings, placeRows] = await Promise.all([
     store.getPluginData(session.id, questPlugin, questNamespace, mainQuestId),
     store.getPluginData(session.id, "scene-stage", "stage", "current"),
-    store.listServerSettings()
+    store.listServerSettings(),
+    // 地点表以世界数据为准；旧存档没有导入数据时为 null（回退内置常量）。
+    typeof store.listPluginData === "function"
+      ? store.listPluginData(session.id, "core-quest", "places").catch(() => [])
+      : Promise.resolve([])
   ]);
+  const places = normalizePlaceRecords(placeRows ?? []) ?? undefined;
   const storedLimit = settings.find(
     ({ key }) => key === WUGANG_GUIDANCE_SERVER_SETTING.key
   )?.value;
@@ -115,7 +123,7 @@ async function readWugangChoices(store, session) {
     session.completedPlayerTurns,
     enteredTurn,
     turnLimit,
-    resolvePlaceId(stage)
+    resolvePlaceId(stage, places)
   );
 }
 
@@ -126,10 +134,10 @@ async function readWugangChoices(store, session) {
  * @param {{ placeId?: string, enteredTurn?: number } | undefined} stage
  * @returns {string}
  */
-function resolvePlaceId(stage) {
+function resolvePlaceId(stage, places) {
   if (typeof stage?.placeId === "string" && stage.placeId) return stage.placeId;
   const name = typeof stage?.name === "string" ? stage.name : "";
-  return name ? (matchPlaceScene(name)?.id ?? "") : "";
+  return name ? (matchPlaceScene(name, places)?.id ?? "") : "";
 }
 async function prepareWugangGuidance(store, session, worldsDirs) {
   if (!isWugangSession(session)) return session;

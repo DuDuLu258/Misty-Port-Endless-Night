@@ -1,0 +1,81 @@
+# 临州的地图节点（服务端权威）。
+#
+# 之前这张表写死在 core-quest/lib/wugang-places.js 里，前端 places.js 是它的镜像；
+# 现在改为世界数据，建存档时导入到 core-quest 的 `places` 命名空间：
+#   插件运行时可读 `ctx.store.listPluginData("places")`，前端可读
+#   `/api/sessions/:id/plugin-data/core-quest/places`。
+# `wugang-places.js` 仍保留一份同样的常量，作为旧存档（没有导入过这份数据）的回退。
+# 前端 `server/web-dist/linzhou-map/places.js` 由 `tools/gen-places.mjs` 从本文件生成。
+#
+# 字段说明：
+#   id          稳定地点 id（场景描述符、hint.scene、stage.placeId 都用它）
+#   name        显示名（叙事切换场景时应当使用的名字之一）
+#   aliases     叙事可能写出的别名（最长匹配优先）
+#   unlockAfter 解锁前置的任务目标 id（全部完成才可达）
+#   npcs        该场景的常驻 NPC id（由 resolver 写入 stage/current.npcs）
+#   lockedHint  不可达时给玩家的原因
+#   mapNode     地图展示数据（同一 mapNode.id 的场景共用地图上的一个标记）
+#     id/name     地图节点 id 与显示名
+#     x/y         在 `linzhou-schematic.svg` 上的百分比位置
+#     art         该场景的可行走底图（web-dist/linzhou-map 下的文件名）
+#     hidden      默认不显示，解锁后才出现在地图上
+#     appearsAfter 出现在地图上的前置目标 id（配合 hidden 使用）
+- id: editorial
+  name: 值夜编辑室
+  aliases: [临州晚报, 报馆, 排字房, 排字间, 编辑室, 值夜编辑室]
+  unlockAfter: []
+  npcs: []
+  mapNode: { id: newspaper, name: 临州晚报, x: 25, y: 31, art: editorial.webp }
+
+- id: backstage
+  name: 百乐门后台
+  aliases: [百乐门后台, 百乐门侧门, 后台化妆间, 后台]
+  unlockAfter: []
+  npcs: [npc-shen-man]
+  mapNode: { id: ballroom, name: 百乐门, x: 33, y: 57, art: backstage.webp }
+
+- id: dance-floor
+  name: 百乐门舞厅
+  aliases: [百乐门舞厅, 百乐门正厅, 乐池, 舞厅, 百乐门]
+  unlockAfter: []
+  npcs: []
+  mapNode: { id: ballroom, name: 百乐门, x: 33, y: 57, art: dance-floor.webp }
+
+- id: police-desk
+  name: 巡捕房
+  aliases: [巡捕房, 探长办公室, 探长室, 报失登记处]
+  unlockAfter: [follow-first-lead]
+  npcs: [npc-gu-xingzhou]
+  lockedHint: 还没有定下先查哪条线索，贸然去巡捕房说不清来意。
+  mapNode: { id: police, name: 巡捕房, x: 51, y: 76, art: police-desk.webp }
+
+- id: ferry
+  name: 西埠渡口
+  aliases: [西埠渡口, 西埠码头, 西埠栈桥, 西埠渡船, 渡口, 西埠]
+  unlockAfter: [learn-warehouse-number]
+  npcs: [npc-a-gui]
+  lockedHint: 还不知道票边三角孔指的是哪个仓，去了西埠也无从问起。
+  mapNode: { id: wharf, name: 西埠, x: 74, y: 62, art: ferry.webp }
+
+- id: warehouse
+  name: 西埠三号仓
+  aliases: [西埠三号仓, 三号仓, 3号仓, 第三仓]
+  unlockAfter: [learn-warehouse-number]
+  npcs: []
+  lockedHint: 还不知道票边三角孔指的是哪个仓，找不到要去的仓门。
+  mapNode: { id: wharf, name: 西埠, x: 74, y: 62, art: warehouse.webp }
+
+- id: repair-shed
+  name: 江边修船棚
+  aliases: [江边修船棚, 修船棚, 修船铺]
+  unlockAfter: [find-missing-clerk]
+  npcs: [npc-zhou-yansheng]
+  lockedHint: 还没有人亲眼见周砚生往江边走，无从找起。
+  mapNode:
+    id: river
+    name: 江边
+    x: 82
+    y: 80
+    art: repair-shed.webp
+    hidden: true
+    appearsAfter: find-missing-clerk

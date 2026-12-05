@@ -1,4 +1,4 @@
-import {
+﻿import {
   buildSceneGate,
   matchPlaceScene,
   placeScenes,
@@ -90,11 +90,12 @@ const travelQuestion =
  * @param {{ id?: string, name?: string } | null | undefined} scene
  * @returns {string}
  */
-function resolveSceneId(scene) {
+function resolveSceneId(scene, places) {
   const rawId = typeof scene?.id === "string" ? scene.id : "";
-  if (rawId && sceneById(rawId)) return rawId;
+  if (rawId && sceneById(rawId, places)) return rawId;
   const byName = matchPlaceScene(
     typeof scene?.name === "string" ? scene.name : "",
+    places,
   );
   return byName?.id ?? rawId;
 }
@@ -110,10 +111,10 @@ const travelMarker = /【前往[:：]\s*([\p{L}\p{N}_-]+)\s*】/u;
  * @param {ReadonlySet<string>} done
  * @returns {{ target: string, name: string, allowed: boolean, reason: string } | null}
  */
-function detectTravel(message, done) {
+function detectTravel(message, done, places) {
   const marked = travelMarker.exec(message);
   if (marked) {
-    const scene = sceneById(marked[1]);
+    const scene = sceneById(marked[1], places);
     if (!scene)
       return {
         target: marked[1],
@@ -132,7 +133,7 @@ function detectTravel(message, done) {
   // 自由输入：问句、假设不当作出发
   if (travelQuestion.test(message)) return null;
   if (!travelVerb.test(message)) return null;
-  const scene = matchPlaceScene(message);
+  const scene = matchPlaceScene(message, places);
   if (!scene) return null;
   const access = sceneAccess(scene, done);
   return {
@@ -213,7 +214,9 @@ export function summarizeDisclosed(history) {
  * @param {readonly unknown[]} [history]
  * @param {{ id?: string, name?: string } | null} [scene] 当前场景（scene-context@1）
  */
-export function planInvestigation(quest, rawMessage, origin, history, scene) {
+export function planInvestigation(quest, rawMessage, origin, history, scene, places) {
+  // `places` 来自建存档时导入的世界数据（core-quest/places）；旧存档没有这份
+  // 数据时为 null，下面所有函数都会回退到 wugang-places.js 里的同名常量。
   const message = String(rawMessage ?? "")
     .normalize("NFKC")
     .trim();
@@ -224,7 +227,7 @@ export function planInvestigation(quest, rawMessage, origin, history, scene) {
     objectives.filter((objective) => objective.done).map(({ id }) => id),
   );
 
-  const travel = origin === "player" ? detectTravel(message, done) : null;
+  const travel = origin === "player" ? detectTravel(message, done, places) : null;
 
   const allowed = [];
   const permitted = [];
@@ -299,7 +302,7 @@ export function planInvestigation(quest, rawMessage, origin, history, scene) {
   //
   // 老存档的 `stage/current` 没有 `placeId`，`id` 是地点文本的哈希（`loc-…`）；
   // 这时按场景显示名反查地点 id，保证过滤对既有存档也生效。
-  const sceneId = resolveSceneId(scene);
+  const sceneId = resolveSceneId(scene, places);
   const availableHints = objectives
     .filter(
       ({ id, done: finished, hintAfter = [] }) =>
@@ -369,7 +372,7 @@ export function planInvestigation(quest, rawMessage, origin, history, scene) {
     mode,
     allowed,
     directive: current.join("\n"),
-    sceneGate: buildSceneGate(done),
+    sceneGate: buildSceneGate(done, places),
     availableHints,
     ...(travel && { travel }),
   };

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * P0 整改离线回归验证（不启动服务器、不调用模型、不读写玩家数据）。
  *
  * 运行：runtime\node.exe tools\p0-verify.mjs
@@ -23,6 +23,7 @@ import {
   allowedSceneIds,
   buildSceneGate,
   matchPlaceScene,
+  normalizePlaceRecords,
 } from "../server/plugins/core-quest/lib/wugang-places.js";
 import { evaluateSceneGate } from "../server/plugins/scene-stage/lib/scene-gate.js";
 import guard from "../server/plugins/chat-mode-narrator/investigation-guard.js";
@@ -42,6 +43,12 @@ import {
   fieldScenes,
   sceneDescriptorSchemaVersion,
 } from "../server/web-dist/linzhou-map/field-scenes.js";
+import {
+  availablePlaces,
+  matchLocation,
+  places,
+  sceneUnlocked,
+} from "../server/web-dist/linzhou-map/places.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const questsPath = `${here}../server/worlds/wugang-changye/data/quests.yaml`;
@@ -686,6 +693,72 @@ await checkAsync("没有 caseTurn 时向后兼容，不拒绝", async () => {
     result = { threw: true };
   }
   assert.ok(!result?.value?.rejected);
+});
+
+// ── 世界数据 places@1：地点表的单一真相 ─────────────────────────────
+const importedPlaces = normalizePlaceRecords([
+  { key: "a", value: { id: "a", name: "甲地", aliases: ["甲地"], unlockAfter: [], npcs: ["npc-a"] } },
+  { key: "b", value: { id: "b", name: "乙地", aliases: ["乙地"], unlockAfter: ["obj-1"], npcs: [] } },
+]);
+
+check("导入的地点记录能还原成地点表", () => {
+  assert.equal(importedPlaces.length, 2);
+  assert.equal(importedPlaces[1].unlockAfter[0], "obj-1");
+  assert.deepEqual(importedPlaces[0].npcs, ["npc-a"]);
+});
+
+check("没有导入数据时 normalizePlaceRecords 返回 null（回退常量）", () => {
+  assert.equal(normalizePlaceRecords([]), null);
+  assert.equal(normalizePlaceRecords(undefined), null);
+  assert.equal(buildSceneGate(new Set()).known.length, 7);
+});
+
+check("注入地点表决定 sceneGate 的 known/allowed", () => {
+  const gate = buildSceneGate(new Set(["obj-1"]), importedPlaces);
+  assert.deepEqual(gate.allowed, ["a", "b"]);
+  assert.deepEqual(gate.known.map((entry) => entry.id), ["a", "b"]);
+  assert.deepEqual(gate.known[0].npcs, ["npc-a"]);
+  assert.deepEqual(gate.allowed, allowedSceneIds(new Set(["obj-1"]), importedPlaces));
+});
+
+check("注入地点表决定名称匹配与跑图判定", () => {
+  assert.equal(matchPlaceScene("我现在去甲地", importedPlaces)?.id, "a");
+  assert.equal(matchPlaceScene("我现在去乙地", importedPlaces)?.id, "b");
+  const plan = planInvestigation(
+    makeQuest([]),
+    "我前往甲地。",
+    "player",
+    [],
+    null,
+    importedPlaces,
+  );
+  assert.equal(plan.travel?.target, "a");
+});
+
+check("前端 places.js 由世界数据生成且保持同步", () => {
+  assert.equal(places.length, 5);
+  const scenes = places.flatMap((place) => place.scenes);
+  assert.equal(scenes.length, 7);
+  assert.equal(matchLocation("西埠三号仓")?.id, "warehouse");
+  assert.equal(matchLocation("西埠")?.id, "ferry");
+  assert.equal(matchLocation("百乐门后台")?.id, "backstage");
+  assert.ok(sceneUnlocked({ requires: "a" }, new Set(["a"])));
+  assert.ok(!sceneUnlocked({ requiresAll: ["a", "b"] }, new Set(["a"])));
+  // 江边节点默认隐藏，凭目击证词出现
+  assert.ok(!availablePlaces(new Set(), "").some((place) => place.id === "river"));
+  assert.ok(
+    availablePlaces(new Set(["find-missing-clerk"]), "").some(
+      (place) => place.id === "river",
+    ),
+  );
+});
+
+await checkAsync("前端 places.js 已按 places.yaml 重新生成（未手改）", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const result = spawnSync(process.execPath, ["tools/gen-places.mjs", "--check"], {
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, (result.stderr || result.stdout || "").trim());
 });
 
 console.log(`\n${failed === 0 ? "全部通过" : "存在失败"}：${passed} passed, ${failed} failed\n`);

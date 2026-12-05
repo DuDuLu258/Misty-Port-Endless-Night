@@ -1,4 +1,4 @@
-import { availablePlaces, matchLocation } from "./places.js";
+﻿import { availablePlaces, matchLocation, sceneUnlocked } from "./places.js";
 import { fieldScenes } from "./field-scenes.js";
 import {
   registerSceneView,
@@ -433,8 +433,8 @@ function paintMap() {
   city.querySelectorAll("button").forEach((control) => control.remove());
   for (const place of places) {
     // 一个地点下只要还有可达场景，就算"可前往"；全锁 = 尚未发现。
-    const reachable = place.scenes.some(
-      (scene) => !scene.requires || sceneState.completed.has(scene.requires),
+    const reachable = place.scenes.some((scene) =>
+      sceneUnlocked(scene, sceneState.completed),
     );
     const isCurrent = place.scenes.includes(current);
     const control = button(place.name, () => {
@@ -463,8 +463,7 @@ function paintMap() {
   locations.replaceChildren(heading);
   for (const scene of activePlace.scenes) {
     const here = current?.id === scene.id;
-    const permitted =
-      !scene.requires || sceneState.completed.has(scene.requires);
+    const permitted = sceneUnlocked(scene, sceneState.completed);
     const control = document.createElement("button");
     control.type = "button";
     control.className = "wg-scene" + (here ? " wg-scene--current" : "");

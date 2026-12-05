@@ -35,6 +35,26 @@ contributes:
         example: ./examples/quests.json
         source:
           path: data/quests.yaml
+    places:
+      schema: ./schemas/places.schema.json
+      description: >-
+        Importable map nodes — the server-side authority for which scenes exist,
+        what the narrative may call them, what unlocks them, and which NPCs live
+        there. The frontend reads the same records through plugin data so the map
+        and the server can no longer disagree.
+      accepts:
+        - places@1
+      authoring:
+        title: Map places
+        hint: >-
+          One record per scene the narrative may enter. `id` is the stable place
+          id used by scene descriptors, hint tags and `stage/current.placeId`.
+          `aliases` are the names the narrative may write; `unlockAfter` lists
+          the quest objective ids that must be done before it is reachable;
+          `npcs` lists the resident character ids. Record ids must be lowercase
+          kebab-case.
+        source:
+          path: data/places.yaml
   ui:
     right:
       - ./ui/quest-log-panel.json

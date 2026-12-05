@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 临州地图的**服务端**真相源（P0 整改）。
  *
  * 背景：整改前，地点与解锁条件只写在 `web-dist/linzhou-map/places.js` 里，
@@ -94,9 +94,50 @@ export function normalizeSceneText(text) {
     .toLowerCase();
 }
 
-/** @param {string} id */
-export function sceneById(id) {
-  return placeScenes.find((scene) => scene.id === id) ?? null;
+/**
+ * 把建存档时导入的 `core-quest/places` 记录整理成地点表。
+ * 返回 null 表示"没有可用的导入数据"——旧存档没有这份数据，调用方应回退到
+ * 下面的 `placeScenes` 常量（同一份内容的副本）。
+ *
+ * @param {readonly unknown[]} rows `store.listPluginData("places")` 的结果
+ * @returns {PlaceScene[] | null}
+ */
+export function normalizePlaceRecords(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const table = [];
+  for (const row of rows) {
+    const value = /** @type {any} */ (row)?.value ?? row;
+    if (!value || typeof value !== "object") continue;
+    const id = typeof value.id === "string" ? value.id : "";
+    const name = typeof value.name === "string" ? value.name : "";
+    const aliases = (Array.isArray(value.aliases) ? value.aliases : []).filter(
+      (alias) => typeof alias === "string" && alias,
+    );
+    if (!id || !name || aliases.length === 0) continue;
+    table.push({
+      id,
+      name,
+      aliases,
+      unlockAfter: (Array.isArray(value.unlockAfter) ? value.unlockAfter : []).filter(
+        (item) => typeof item === "string",
+      ),
+      npcs: (Array.isArray(value.npcs) ? value.npcs : []).filter(
+        (item) => typeof item === "string",
+      ),
+      ...(typeof value.lockedHint === "string" ? { lockedHint: value.lockedHint } : {}),
+    });
+  }
+  return table.length > 0 ? table : null;
+}
+
+/** @param {readonly PlaceScene[]} places */
+function tableOf(places) {
+  return Array.isArray(places) && places.length > 0 ? places : placeScenes;
+}
+
+/** @param {string} id @param {readonly PlaceScene[]} [places] */
+export function sceneById(id, places) {
+  return tableOf(places).find((scene) => scene.id === id) ?? null;
 }
 
 /**
@@ -106,12 +147,12 @@ export function sceneById(id) {
  * @param {unknown} text
  * @returns {PlaceScene | null}
  */
-export function matchPlaceScene(text) {
+export function matchPlaceScene(text, places) {
   const wanted = normalizeSceneText(text);
   if (!wanted) return null;
   let best = null;
   let bestLength = 0;
-  for (const scene of placeScenes) {
+  for (const scene of tableOf(places)) {
     for (const alias of scene.aliases) {
       const name = normalizeSceneText(alias);
       if (name.length > bestLength && wanted.includes(name)) {
@@ -130,8 +171,8 @@ export function matchPlaceScene(text) {
  *
  * @param {ReadonlySet<string>} done
  */
-export function allowedSceneIds(done) {
-  return placeScenes
+export function allowedSceneIds(done, places) {
+  return tableOf(places)
     .filter((scene) => scene.unlockAfter.every((id) => done.has(id)))
     .map((scene) => scene.id);
 }
@@ -141,16 +182,16 @@ export function allowedSceneIds(done) {
  *
  * @param {ReadonlySet<string>} done
  */
-export function buildSceneGate(done) {
+export function buildSceneGate(done, places) {
   return {
-    known: placeScenes.map((scene) => ({
+    known: tableOf(places).map((scene) => ({
       id: scene.id,
       names: [scene.name, ...scene.aliases],
       // 该场景的常驻 NPC。resolver 会把它写进 stage/current，
       // scene-stage/cast 据此避免让不在场的人在错误地点开口。
       npcs: [...scene.npcs],
     })),
-    allowed: allowedSceneIds(done),
+    allowed: allowedSceneIds(done, places),
   };
 }
 
