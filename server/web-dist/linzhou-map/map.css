@@ -541,3 +541,38 @@
   font-size: calc(0.72rem * var(--wg-ui-scale, 1));
   line-height: 1.6;
 }
+/* ── 场景互动列表 ─────────────────────────────────────────────── */
+.wg-field-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.wg-interactions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.5rem;
+  width: 100%;
+}
+.wg-interaction {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.5rem 0.7rem;
+  background: #252c2c;
+  color: inherit;
+  border: 1px solid #8b7958;
+  border-radius: 0.45rem;
+  text-align: left;
+  line-height: 1.4;
+  cursor: pointer;
+  font: inherit;
+}
+.wg-interaction:hover:not(:disabled) {
+  border-color: #e6bf7d;
+  background: #3c3a31;
+}
+.wg-interaction--locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

@@ -188,11 +188,19 @@ export function mountField(host, sceneId, asset, options) {
   bar.className = "wg-field-bar";
   const hint = document.createElement("output");
   hint.textContent = "点击地面 / WASD / 方向键";
+  const controls = document.createElement("span");
+  controls.className = "wg-field-actions";
+  const listButton = document.createElement("button");
+  listButton.type = "button";
+  listButton.textContent = "互动列表";
+  listButton.title = "列出这个场景里所有可以查看/交谈的位置";
+  listButton.addEventListener("click", () => options.onListInteractions?.());
   const action = document.createElement("button");
   action.type = "button";
   action.disabled = true;
   action.textContent = "E · 互动";
-  bar.append(hint, action);
+  controls.append(listButton, action);
+  bar.append(hint, controls);
   pane.append(canvas, bar);
   host.append(pane);
   host.classList.add("wg-playing-field");
@@ -383,6 +391,22 @@ export function mountField(host, sceneId, asset, options) {
       cancelAnimationFrame(frame);
       pane.remove();
       host.classList.remove("wg-playing-field");
+    },
+    /**
+     * 场景里所有可查看/交谈的位置（含未解锁的），供「互动列表」面板使用。
+     * `locked` 的依据是互动点自己的 requires（任务目标 id）。
+     */
+    listPoints() {
+      return [...definition.points, ...definition.people]
+        .filter((item) => item && item.id)
+        .map((item) => ({
+          id: item.id,
+          label: item.label ?? "",
+          action: item.action ?? "",
+          person: item.person === true || item.style !== undefined,
+          locked: Boolean(item.requires) && !options.isComplete(item.requires),
+          requires: item.requires ?? "",
+        }));
     },
   };
 }

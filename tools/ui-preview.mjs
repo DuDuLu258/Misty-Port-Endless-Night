@@ -1,4 +1,4 @@
-﻿/**
+/**
  * UI 预览截图：新建临时会话 → 直接写入 stage/current 与 quests（不调用模型）
  * → 用无头 Chrome 打开 /session?sid=… 并截图。
  *
@@ -196,31 +196,38 @@ async function screenshot(url, outPath, cookies) {
   await sleep(WAIT);
   if (CLICKS.length) {
     await send("Runtime.enable", {}, sessionId);
+    const clickExpression = (wanted) => `(() => {
+      const wanted = ${JSON.stringify("__WANTED__")};
+      const scopes = [document.querySelector(".wg-map-tools"), document];
+      for (const scope of scopes) {
+        if (!scope) continue;
+        const buttons = [...scope.querySelectorAll("button")];
+        const target =
+          buttons.find((element) => element.textContent.trim() === wanted) ??
+          buttons.find((element) => element.textContent.includes(wanted));
+        if (target) {
+          target.click();
+          return "clicked";
+        }
+      }
+      return "not-found";
+    })()`.replace(JSON.stringify("__WANTED__"), JSON.stringify(wanted));
     for (const wanted of CLICKS) {
-      const result = await send(
-        "Runtime.evaluate",
-        {
-          expression: `(() => {
-            const wanted = ${JSON.stringify("__WANTED__")};
-            const scopes = [document.querySelector(".wg-map-tools"), document];
-            for (const scope of scopes) {
-              if (!scope) continue;
-              const target = [...scope.querySelectorAll("button")].find(
-                (element) => element.textContent.trim() === wanted,
-              );
-              if (target) {
-                target.click();
-                return "clicked";
-              }
-            }
-            return "not-found";
-          })()`.replace(JSON.stringify("__WANTED__"), JSON.stringify(wanted)),
-          returnByValue: true,
-        },
-        sessionId,
-      );
-      console.log("点击「" + wanted + "」:", result.result?.value);
-      await sleep(900);
+      let outcome = "not-found";
+      // 对话框内容可能是异步渲染的（例如"任务卡住自救"要先读任务状态），
+      // 所以找不到就重试，而不是固定等一次。
+      for (let attempt = 0; attempt < 15; attempt += 1) {
+        const result = await send(
+          "Runtime.evaluate",
+          { expression: clickExpression(wanted), returnByValue: true },
+          sessionId,
+        );
+        outcome = result.result?.value ?? "error";
+        if (outcome === "clicked") break;
+        await sleep(400);
+      }
+      console.log("点击「" + wanted + "」:", outcome);
+      await sleep(600);
     }
   }
 
@@ -236,6 +243,7 @@ async function screenshot(url, outPath, cookies) {
           "    toolbar: toolbar ? toolbar.innerText : null,",
           "    buttons: toolbar ? [...toolbar.querySelectorAll('button')].map((b) => b.textContent) : [],",
           "    dialogs: [...document.querySelectorAll('dialog')].map((d) => ({ cls: d.className, open: d.open, title: d.querySelector('h2') ? d.querySelector('h2').textContent : '' })),",
+          "    dialogButtons: [...document.querySelectorAll('dialog button')].map((b) => b.textContent.trim()).slice(0, 40),",
           "  });",
           "})()",
         ].join("\n"),

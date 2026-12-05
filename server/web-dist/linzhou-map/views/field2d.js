@@ -26,5 +26,8 @@ export function createField2dView({ host, sceneId, descriptor, assetUrl, options
     destroy() {
       view.destroy();
     },
+    listPoints() {
+      return typeof view.listPoints === "function" ? view.listPoints() : [];
+    },
   };
 }

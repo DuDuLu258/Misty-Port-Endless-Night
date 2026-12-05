@@ -182,6 +182,64 @@ function openHelp() {
  */
 let settingsDialog;
 
+/**
+ * 场景互动列表：把当前场景里所有可查看/交谈的位置列出来，不用走到跟前也能点。
+ * 未解锁的目标显示为「？？？」并给出原因（与地图里的锁定提示同一套文案）。
+ */
+function openInteractions() {
+  const points =
+    typeof field?.listPoints === "function" ? field.listPoints() : [];
+  detailDialog?.close();
+  detailDialog?.remove();
+  detailDialog = dialog("场景互动 · " + (sceneState.location || "当前场景"));
+  const body = document.createElement("div");
+  body.className = "wg-locations";
+
+  if (!points.length) {
+    const empty = document.createElement("p");
+    empty.textContent =
+      "这个场景没有登记可互动的目标；可以直接在下方对话栏里描述你想做什么。";
+    body.append(empty);
+  } else {
+    const grid = document.createElement("div");
+    grid.className = "wg-interactions";
+    for (const point of points) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className =
+        "wg-interaction" + (point.locked ? " wg-interaction--locked" : "");
+      const reason = point.locked ? lockReasonOf(point.requires) : "";
+      const name = document.createElement("span");
+      name.className = "wg-scene-name";
+      name.textContent = point.locked ? "？？？" : point.label || point.action;
+      const state = document.createElement("span");
+      state.className = "wg-scene-state";
+      state.textContent = point.locked
+        ? reason
+        : point.action || (point.person ? "交谈" : "查看");
+      item.append(name, state);
+      item.disabled = point.locked;
+      item.title = point.locked
+        ? reason
+        : point.action || point.label || "";
+      item.addEventListener("click", () => {
+        detailDialog.close();
+        fieldAction(point.id);
+      });
+      grid.append(item);
+    }
+    body.append(grid);
+  }
+
+  const tip = document.createElement("p");
+  tip.className = "wg-map-legend";
+  tip.textContent =
+    "走进场景靠近目标按 E 也可以；列表里的入口用于不想走动时直接发起互动。";
+  body.append(tip);
+  detailDialog.append(body);
+  detailDialog.showModal();
+}
+
 function settingRow(label, hint, control) {
   const row = document.createElement("label");
   row.className = "wg-setting-row";
@@ -300,8 +358,16 @@ function openSettings() {
     paintStage();
     updateNotice("已恢复默认设置。");
   });
-  actions.append(reset);
-  body.append(actions);
+  const recoveryNote = document.createElement("p");
+  recoveryNote.className = "wg-map-legend";
+  recoveryNote.textContent =
+    "故障恢复：如果某一步「做了却没被记录」，可以手动核对任务目标。";
+  const recovery = button("任务卡住？手动核对目标", () => {
+    settingsDialog?.close();
+    openRecovery();
+  });
+  actions.append(reset, recovery);
+  body.append(actions, recoveryNote);
 
   settingsDialog.append(body);
   settingsDialog.showModal();
@@ -765,6 +831,7 @@ function paintStage() {
           options: {
             name: current.name,
             onAction: fieldAction,
+            onListInteractions: openInteractions,
             isComplete: (goal) => sceneState.completed.has(goal),
             actions: { openMap, focusDialogue },
             // 玩家可调项透传给场景视图（行走速度、标签大小、热点高亮、画面填充）。
@@ -789,6 +856,118 @@ async function readPlugin(session, path) {
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("读取场景状态失败");
   return (await response.json()).value;
+}
+
+/**
+ * 写入插件数据（目前只用于「任务卡住自救」）。
+ * 注意：这是前端直接写会话状态，必须限定在 `core-quest/quests/missing-clerk` 上，
+ * 并且只把 `done` 从 false 改成 true（不撤销已完成目标）。
+ */
+async function writeQuestState(session, quest) {
+  const response = await fetch(
+    "/api/sessions/" +
+      encodeURIComponent(session) +
+      "/plugin-data/core-quest/quests/missing-clerk",
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ value: quest }),
+    },
+  );
+  if (!response.ok) throw new Error("写入任务状态失败（" + response.status + "）");
+  return (await response.json()).value;
+}
+
+/** 故障恢复：把因模型措辞卡住的目标手动标记完成。 */
+async function openRecovery() {
+  if (!sceneState.session) return;
+  let quest = null;
+  try {
+    quest = await readPlugin(
+      sceneState.session,
+      "core-quest/quests/missing-clerk",
+    );
+  } catch {
+    updateNotice("读取任务状态失败，请稍后再试。");
+    return;
+  }
+  detailDialog?.close();
+  detailDialog?.remove();
+  detailDialog = dialog("任务卡住自救");
+  const body = document.createElement("div");
+  body.className = "wg-locations";
+
+  const note = document.createElement("p");
+  note.className = "wg-map-legend";
+  note.textContent =
+    "只在「明明做了却没被记录」时使用：确认目标确实已经完成，再手动标记。正常游玩不需要动这里。";
+  body.append(note);
+
+  if (!quest || !Array.isArray(quest.objectives) || !quest.objectives.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "还没有读到任务目标。";
+    body.append(empty);
+  } else {
+    const list = document.createElement("div");
+    list.className = "wg-interactions";
+    let lastTurn = 0;
+    for (const objective of quest.objectives) {
+      lastTurn = Math.max(lastTurn, Number(objective.completedTurn ?? 0));
+    }
+    for (const objective of quest.objectives) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className =
+        "wg-interaction" + (objective.done ? " wg-interaction--locked" : "");
+      const name = document.createElement("span");
+      name.className = "wg-scene-name";
+      name.textContent = objective.text ?? objective.id;
+      const state = document.createElement("span");
+      state.className = "wg-scene-state";
+      state.textContent = objective.done ? "已完成" : "未完成 · 点一次标记";
+      item.append(name, state);
+      if (!objective.done) {
+        item.addEventListener("click", async () => {
+          if (item.dataset.confirm !== "1") {
+            item.dataset.confirm = "1";
+            state.textContent = "再点一次确认标记为完成";
+            return;
+          }
+          item.disabled = true;
+          const next = {
+            ...quest,
+            objectives: quest.objectives.map((entry) =>
+              entry.id === objective.id
+                ? {
+                    ...entry,
+                    done: true,
+                    completedTurn: Math.max(1, lastTurn + 1),
+                  }
+                : entry,
+            ),
+            updatedAt: new Date().toISOString(),
+          };
+          try {
+            await writeQuestState(sceneState.session, next);
+            detailDialog?.close();
+            await refresh();
+            updateNotice("已把「" + (objective.text ?? objective.id) + "」标记为完成。");
+          } catch (error) {
+            state.textContent = "写入失败，可以重试";
+            item.disabled = false;
+            item.dataset.confirm = "";
+          }
+        });
+      } else {
+        item.disabled = true;
+      }
+      list.append(item);
+    }
+    body.append(list);
+  }
+
+  detailDialog.append(body);
+  detailDialog.showModal();
 }
 
 async function refresh() {
