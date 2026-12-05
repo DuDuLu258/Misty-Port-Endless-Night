@@ -1,4 +1,4 @@
-import { sessionEventBus } from "./session/session-events.js";
+﻿import { sessionEventBus } from "./session/session-events.js";
 import {
   createBoundedSerialQueue,
   closeSseDelivery,
@@ -65,6 +65,7 @@ import { resolveSessionById } from "./session/session-guard.js";
 import { projectWugangMemory } from "../../wugang-memory.js";
 import { projectWugangOffline } from "../../wugang-offline.js";
 import { prepareWugangGuidance } from "../../wugang-guidance.js";
+import { decorateCompletion, trackModelFailure } from "../../lib/model-failure-hint.js";
 import { readLockedSession } from "./session/locked-mutation.js";
 import { retryPendingDimensionSettlements } from "./actions/dimension-settlement-retry.js";
 import { preflightActionApprovals } from "./actions/approval-preflight.js";
@@ -184,9 +185,19 @@ actionRoutes.post("/", rateLimiter({ max: 30 }), async (c) => {
     });
     stream.onAbort(() => writes.close());
     if (stream.aborted) writes.close();
+    // 模型未配置：首次启动最常见。把内核的英文失败信息换成"去哪儿配置"，
+    // 原信息保留在 detail 里（逻辑见 ../../lib/model-failure-hint.js）。
+    const modelFailureState = { modelUnconfigured: false };
     const writeEvent = (eventType, eventPayload) => {
       try {
-        const data = JSON.stringify(makeEnvelope(eventType, eventPayload));
+        trackModelFailure(modelFailureState, eventType, eventPayload);
+        const payload = decorateCompletion(
+          modelFailureState,
+          eventType,
+          eventPayload,
+          session.locale
+        );
+        const data = JSON.stringify(makeEnvelope(eventType, payload));
         writes.enqueue(() => stream.writeSSE({ data }));
       } catch {
         writes.close();

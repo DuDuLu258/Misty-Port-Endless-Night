@@ -244,6 +244,7 @@ async function screenshot(url, outPath, cookies) {
           "    buttons: toolbar ? [...toolbar.querySelectorAll('button')].map((b) => b.textContent) : [],",
           "    dialogs: [...document.querySelectorAll('dialog')].map((d) => ({ cls: d.className, open: d.open, title: d.querySelector('h2') ? d.querySelector('h2').textContent : '' })),",
           "    dialogButtons: [...document.querySelectorAll('dialog button')].map((b) => b.textContent.trim()).slice(0, 40),",
+          "    storageKeys: Object.keys(localStorage).slice(0, 40),",
           "    rects: (() => { const t = document.querySelector('.wg-map-tools'); const f = document.querySelector('.wg-field'); const c = document.querySelector('.wg-field canvas'); const r = (e) => e ? e.getBoundingClientRect() : null; const cst = f ? getComputedStyle(f) : null; return { toolbar: r(t), field: r(f), canvas: r(c), fieldInset: cst ? { top: cst.top, right: cst.right, bottom: cst.bottom, left: cst.left } : null, rootFont: getComputedStyle(document.documentElement).fontSize }; })(),",
           "  });",
           "})()",

@@ -53,6 +53,12 @@ import {
   inferPromptKind,
   repairGuidePrompts,
 } from "../server/plugins/guide/lib/prompt-repair.js";
+import {
+  MODEL_NOT_CONFIGURED_CODE,
+  decorateCompletion,
+  modelFailureMessage,
+  trackModelFailure,
+} from "../server/src/lib/model-failure-hint.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const questsPath = `${here}../server/worlds/wugang-changye/data/quests.yaml`;
@@ -833,6 +839,47 @@ check("kind 推断：问句/移动/社交/默认", () => {
   assert.equal(inferPromptKind("前往西埠渡口找阿鬼。"), "act");
   assert.equal(inferPromptKind("把旧船票递给沈曼。"), "social");
   assert.equal(inferPromptKind("看一眼化妆台。"), "observe");
+});
+
+// ── 模型未配置时的失败文案 ──────────────────────────────────────────
+check("missing_key / invalid_key 记为模型失败，其他不算", () => {
+  const state = { modelUnconfigured: false };
+  trackModelFailure(state, "runtime.failed", { errorKind: "missing_key" });
+  assert.equal(state.modelUnconfigured, true);
+  const other = { modelUnconfigured: false };
+  trackModelFailure(other, "runtime.failed", { errorKind: "timeout" });
+  assert.equal(other.modelUnconfigured, false);
+});
+
+check("未提交的失败回合换成可执行提示，原信息保留在 detail", () => {
+  const state = { modelUnconfigured: true };
+  const decorated = decorateCompletion(
+    state,
+    "execution.completed",
+    { committed: false, error: "Story runtime chat-mode-narrator failed; the action was not committed." },
+    "zh-CN",
+  );
+  assert.equal(decorated.errorCode, MODEL_NOT_CONFIGURED_CODE);
+  assert.equal(decorated.error, modelFailureMessage("zh-CN"));
+  assert.match(decorated.error, /游戏设置/);
+  assert.equal(decorated.detail, "Story runtime chat-mode-narrator failed; the action was not committed.");
+});
+
+check("已提交 / 非模型失败 / 其他事件不改文案", () => {
+  const state = { modelUnconfigured: true };
+  const committed = { committed: true, error: "commit failed" };
+  assert.equal(decorateCompletion(state, "execution.completed", committed, "zh-CN"), committed);
+  const noFailure = { modelUnconfigured: false };
+  const untouched = { committed: false, error: "other" };
+  assert.equal(decorateCompletion(noFailure, "execution.completed", untouched, "zh-CN"), untouched);
+  assert.deepEqual(
+    decorateCompletion(state, "runtime.failed", { error: "x" }, "zh-CN"),
+    { error: "x" },
+  );
+});
+
+check("英文会话给英文提示", () => {
+  assert.match(modelFailureMessage("en-US"), /Providers & models/);
 });
 
 console.log(`\n${failed === 0 ? "全部通过" : "存在失败"}：${passed} passed, ${failed} failed\n`);
