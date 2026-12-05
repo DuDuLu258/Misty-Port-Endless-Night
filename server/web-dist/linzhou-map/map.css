@@ -1,4 +1,4 @@
-.wg-map-tools {
+﻿.wg-map-tools {
   position: absolute;
   z-index: 45;
   top: 3.3rem;
@@ -20,7 +20,14 @@
   color: #f8e6c1;
   border: 1px solid #98794d;
   border-radius: 0.45rem;
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--wg-ui-scale, 1));
+}
+/* 次要按钮（设置）：视觉上退后一层，不抢地图/玩法 */
+.wg-map-tools button.wg-tool-secondary {
+  background: #18262cb0;
+  color: #d9c8a6;
+  border-color: #7c6544;
+  padding: 0.44rem 0.6rem;
 }
 .wg-map-tools button:hover,
 .wg-map-dialog button:hover:not(:disabled) {
@@ -33,7 +40,7 @@
   color: #ffe9bf;
   background: #18262cf2;
   border-radius: 0.4rem;
-  font-size: 0.8rem;
+  font-size: calc(0.8rem * var(--wg-ui-scale, 1));
 }
 .wg-map-tools output:empty {
   display: none;
@@ -47,10 +54,16 @@
   background: #e8bc79;
   border: 1px solid #d9ad69;
   border-radius: 0.4rem;
-  font-size: 0.8rem;
+  font-size: calc(0.8rem * var(--wg-ui-scale, 1));
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .wg-map-tools .wg-objective[hidden] {
+  display: none;
+}
+.wg-map-tools.wg-hide-objective .wg-objective {
   display: none;
 }
 /* 视图降级兜底：场景声明了本客户端还不支持的渲染器时使用 */
@@ -379,4 +392,152 @@
     top: 60%;
     padding: 0 0.6rem 0.55rem;
   }
+}
+
+/* ── 玩家可调设置面板 ─────────────────────────────────────────── */
+.wg-map-dialog {
+  font-size: calc(1rem * var(--wg-ui-scale, 1));
+}
+.wg-settings {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.9rem 1rem 0.2rem;
+}
+.wg-settings-note {
+  margin: 0 0 0.3rem;
+  color: #c9b995;
+  font-size: calc(0.78rem * var(--wg-ui-scale, 1));
+  line-height: 1.65;
+}
+.wg-setting-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px dashed #3a3f38;
+}
+.wg-setting-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.wg-setting-label {
+  color: #ffe9bf;
+  font-size: calc(0.85rem * var(--wg-ui-scale, 1));
+  font-weight: 600;
+}
+.wg-setting-hint {
+  color: #9c937f;
+  font-size: calc(0.72rem * var(--wg-ui-scale, 1));
+}
+.wg-setting-range {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.wg-setting-range input[type="range"] {
+  width: 11rem;
+  accent-color: #d9ad69;
+}
+.wg-setting-value {
+  min-width: 3.2rem;
+  text-align: right;
+  color: #e8bc79;
+  font-size: calc(0.78rem * var(--wg-ui-scale, 1));
+}
+.wg-setting-row input[type="checkbox"] {
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: #d9ad69;
+  flex: none;
+}
+.wg-setting-row select {
+  max-width: 16rem;
+  padding: 0.3rem 0.45rem;
+  background: #1b262b;
+  color: #f4ead8;
+  border: 1px solid #7c6544;
+  border-radius: 0.35rem;
+  font: inherit;
+  font-size: calc(0.8rem * var(--wg-ui-scale, 1));
+}
+.wg-settings + .wg-locations {
+  padding: 0 1rem 1rem;
+}
+
+/* ── 场景画面填充模式（设置里切换）────────────────────────────── */
+/* 「填充」= 收紧四周留白，让画面尽量大；右侧对白栏保持可见。 */
+.wg-field--fill {
+  inset: 4.8rem 31% 0.45rem 0.45rem;
+}
+.wg-field--fill canvas {
+  width: min(100%, calc((100dvh - 13rem) * 1.5988));
+}
+
+/* ── 地图对话框：标记状态 / 场景按钮 / 图例 ─────────────────── */
+.wg-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: calc(0.85rem * var(--wg-ui-scale, 1));
+}
+.wg-pin::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #e8bc79;
+  box-shadow: 0 0 0 2px #0006;
+}
+.wg-pin--locked {
+  opacity: 0.5;
+}
+.wg-pin--locked::before {
+  background: #7d7566;
+}
+.wg-pin--current {
+  border-color: #ffdc9d;
+  box-shadow: 0 0 0 2px #e8bc7966, 0 2px 9px #0009;
+}
+.wg-pin--current::before {
+  background: #a2dec1;
+}
+.wg-pin[aria-pressed="true"] {
+  color: #171a1a;
+  background: #e9bd75;
+  border-color: #ffdc9d;
+}
+.wg-pin[aria-pressed="true"]::before {
+  background: #4a3a24;
+  box-shadow: none;
+}
+.wg-scene {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  min-width: 9.5rem;
+  text-align: left;
+  line-height: 1.35;
+}
+.wg-scene-name {
+  font-size: calc(0.85rem * var(--wg-ui-scale, 1));
+}
+.wg-scene-state {
+  color: #c9b995;
+  font-size: calc(0.72rem * var(--wg-ui-scale, 1));
+}
+.wg-scene:disabled {
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+.wg-scene--current .wg-scene-state {
+  color: #e8bc79;
+}
+.wg-map-legend {
+  margin: 0.35rem 0 0;
+  color: #9c937f;
+  font-size: calc(0.72rem * var(--wg-ui-scale, 1));
+  line-height: 1.6;
 }

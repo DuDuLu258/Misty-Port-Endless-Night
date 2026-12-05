@@ -120,21 +120,23 @@ function face(from, to) {
       : "down";
 }
 
-function badge(ctx, point, near, visited) {
+function badge(ctx, point, near, visited, markerScale = 1, highlight = true) {
   const [x, y] = point.at;
   const top = y - (point.person || point.id === "shen" ? 126 : 30);
-  ctx.font = "600 22px system-ui";
-  const span = ctx.measureText(point.label).width + 36;
+  const scale = markerScale;
+  ctx.font = `600 ${Math.round(22 * scale)}px system-ui`;
+  const span = ctx.measureText(point.label).width + 36 * scale;
+  const boxH = 32 * scale;
   ctx.beginPath();
-  ctx.roundRect(x - span / 2, top - 34, span, 32, 9);
-  ctx.fillStyle = near ? "#e8bc79" : "#162328ed";
+  ctx.roundRect(x - span / 2, top - boxH - 2, span, boxH, 9 * scale);
+  ctx.fillStyle = near && highlight ? "#e8bc79" : "#162328ed";
   ctx.fill();
   ctx.strokeStyle = "#d9ad69";
   ctx.lineWidth = 1.6;
   ctx.stroke();
-  ctx.fillStyle = near ? "#20282a" : visited ? "#a2dec1" : "#ffe9bd";
+  ctx.fillStyle = near && highlight ? "#20282a" : visited ? "#a2dec1" : "#ffe9bd";
   ctx.textAlign = "center";
-  ctx.fillText(point.label, x, top - 11);
+  ctx.fillText(point.label, x, top - 11 * scale);
   ctx.beginPath();
   ctx.moveTo(x, top + 2);
   ctx.lineTo(x + 7, top - 3);
@@ -160,6 +162,10 @@ function cropForeground(ctx, image, { outline }) {
 export function mountField(host, sceneId, asset, options) {
   const definition = fieldScenes[sceneId];
   if (!definition) return null;
+  const settings = options.settings ?? {};
+  const markerScale = Number.isFinite(settings.markerScale) ? settings.markerScale / 100 : 1;
+  const walkSpeed = Number.isFinite(settings.walkSpeed) ? settings.walkSpeed / 100 : 1;
+  const highlight = settings.showHotspots !== false;
   const visible = (item) => !item.requires || options.isComplete(item.requires);
   const scene = {
     ...definition,
@@ -171,7 +177,8 @@ export function mountField(host, sceneId, asset, options) {
     },
   };
   const pane = document.createElement("section");
-  pane.className = "wg-field";
+  pane.className =
+    "wg-field " + (settings.fieldFill === "fill" ? "wg-field--fill" : "wg-field--contain");
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -237,7 +244,7 @@ export function mountField(host, sceneId, asset, options) {
     const length = Math.hypot(...steering);
     player.moving = false;
     if (length > 0) {
-      const rate = 333 * dt;
+      const rate = 333 * walkSpeed * dt;
       const amount = target ? Math.min(length, rate) : rate;
       const [x, y] = player.at;
       const tx = x + (steering[0] / length) * amount;
@@ -299,7 +306,7 @@ export function mountField(host, sceneId, asset, options) {
       ctx.stroke();
     }
     for (const point of scene.points)
-      badge(ctx, point, point === near, visited.has(point.id));
+      badge(ctx, point, point === near, visited.has(point.id), markerScale, highlight);
     frame = requestAnimationFrame(paint);
   }
 

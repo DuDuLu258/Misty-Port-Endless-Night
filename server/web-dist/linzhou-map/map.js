@@ -22,6 +22,70 @@ const sceneState = {
   completed: new Set(),
   objectives: [],
 };
+
+// ── 玩家可调设置（存在浏览器本地，进设置面板改）─────────────────────
+// 设计原则：默认值与改造前完全一致（不改变老玩家的观感），
+// 所有"变好看/变顺手"的选项都由玩家自己打开。
+const SETTINGS_KEY = "wugang.map.settings.v1";
+const DEFAULT_SETTINGS = Object.freeze({
+  uiScale: 100,        // 工具栏/对话框字号缩放（80–140）
+  markerScale: 100,    // 场景内互动点标签大小（80–150）
+  showObjective: true, // 舞台左上角常驻「当前目标」
+  showTips: true,      // 首次进入的操作提示
+  autoHideTips: true,  // 提示在首次行动后自动收起
+  fieldFill: "contain",// 场景画面：contain=按比例居中，fill=尽量填满可用区域
+  walkSpeed: 100,      // 行走速度（60–160）
+  showHotspots: true,  // 靠近时高亮可互动点
+});
+let mapSettings = loadSettings();
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return { ...DEFAULT_SETTINGS };
+    const merged = { ...DEFAULT_SETTINGS };
+    for (const [key, fallback] of Object.entries(DEFAULT_SETTINGS)) {
+      const value = parsed[key];
+      if (typeof value === typeof fallback && value !== null) merged[key] = value;
+    }
+    merged.uiScale = clampNumber(merged.uiScale, 80, 140);
+    merged.markerScale = clampNumber(merged.markerScale, 80, 150);
+    merged.walkSpeed = clampNumber(merged.walkSpeed, 60, 160);
+    if (!["contain", "fill"].includes(merged.fieldFill)) merged.fieldFill = "contain";
+    return merged;
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function clampNumber(value, min, max) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return min;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(mapSettings));
+  } catch {
+    // 隐私模式下 localStorage 可能不可写：设置只在本次会话生效。
+  }
+}
+
+function applySettings() {
+  const root = document.documentElement;
+  root.style.setProperty("--wg-ui-scale", String(mapSettings.uiScale / 100));
+  root.style.setProperty("--wg-marker-scale", String(mapSettings.markerScale / 100));
+  if (toolbar) {
+    toolbar.classList.toggle("wg-hide-objective", !mapSettings.showObjective);
+    toolbar.classList.toggle("wg-hide-tips", !mapSettings.showTips);
+  }
+  if (objectiveEl && !mapSettings.showObjective) objectiveEl.hidden = true;
+  updateObjective();
+}
+
 let stage;
 let toolbar;
 let objectiveEl;
@@ -69,6 +133,10 @@ function updateNotice(message) {
 // 数据来自 core-quest 的任务目标（map.js 本来就在轮询它）。
 function updateObjective() {
   if (!objectiveEl) return;
+  if (!mapSettings.showObjective) {
+    objectiveEl.hidden = true;
+    return;
+  }
   const text = sceneState.objectives.length
     ? sceneState.objectives.every((item) => item.done)
       ? "当前目标 · 本阶段已完成"
@@ -77,6 +145,7 @@ function updateObjective() {
     : "";
   objectiveEl.textContent = text;
   objectiveEl.hidden = !text;
+  objectiveEl.title = text;
 }
 
 const howToPlay = [
@@ -106,6 +175,138 @@ function openHelp() {
   detailDialog.append(body);
   detailDialog.showModal();
 }
+
+/**
+ * 地图层的可调项。全部存在浏览器本地（`wugang.map.settings.v1`）：
+ * 默认值与改造前一致，玩家可以按自己的屏幕/习惯调整。
+ */
+let settingsDialog;
+
+function settingRow(label, hint, control) {
+  const row = document.createElement("label");
+  row.className = "wg-setting-row";
+  const head = document.createElement("span");
+  head.className = "wg-setting-head";
+  const name = document.createElement("span");
+  name.className = "wg-setting-label";
+  name.textContent = label;
+  head.append(name, control);
+  row.append(head);
+  if (hint) {
+    const note = document.createElement("span");
+    note.className = "wg-setting-hint";
+    note.textContent = hint;
+    row.append(note);
+  }
+  return row;
+}
+
+function onSettingChange(mutate, { remountField = false } = {}) {
+  mutate();
+  saveSettings();
+  applySettings();
+  if (remountField) {
+    // 影响场景渲染的选项（画面填充/行走速度/热点高亮）需要重建一次场景视图。
+    field?.destroy();
+    field = undefined;
+    fieldId = undefined;
+  }
+  paintStage();
+}
+
+function openSettings() {
+  if (settingsDialog) settingsDialog.remove();
+  settingsDialog = dialog("地图与操作设置");
+  const body = document.createElement("div");
+  body.className = "wg-settings";
+
+  const range = (key, min, max, step, suffix = "%") => {
+    const control = document.createElement("input");
+    control.type = "range";
+    control.min = String(min);
+    control.max = String(max);
+    control.step = String(step);
+    control.value = String(mapSettings[key]);
+    const readout = document.createElement("output");
+    readout.className = "wg-setting-value";
+    readout.textContent = `${mapSettings[key]}${suffix}`;
+    control.addEventListener("input", () => {
+      readout.textContent = `${control.value}${suffix}`;
+      onSettingChange(() => {
+        mapSettings[key] = Number(control.value);
+      }, { remountField: key === "walkSpeed" || key === "markerScale" || key === "showHotspots" });
+    });
+    const wrap = document.createElement("span");
+    wrap.className = "wg-setting-range";
+    wrap.append(control, readout);
+    return wrap;
+  };
+
+  const checkbox = (key) => {
+    const control = document.createElement("input");
+    control.type = "checkbox";
+    control.checked = Boolean(mapSettings[key]);
+    control.addEventListener("change", () => {
+      onSettingChange(() => {
+        mapSettings[key] = control.checked;
+      });
+    });
+    return control;
+  };
+
+  const fieldFill = document.createElement("select");
+  for (const [value, label] of [
+    ["contain", "按比例居中（默认）"],
+    ["fill", "尽量填满可用区域"],
+  ]) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    if (mapSettings.fieldFill === value) option.selected = true;
+    fieldFill.append(option);
+  }
+  fieldFill.addEventListener("change", () => {
+    onSettingChange(() => {
+      mapSettings.fieldFill = fieldFill.value;
+    }, { remountField: true });
+  });
+
+  const heading = document.createElement("p");
+  heading.className = "wg-settings-note";
+  heading.textContent = "设置只保存在这台设备的浏览器里，可以随时改回来。";
+
+  body.append(
+    heading,
+    settingRow("界面字号", "工具栏与对话框整体缩放", range("uiScale", 80, 140, 5)),
+    settingRow("互动点标签", "场景里人物/地点的名字大小", range("markerScale", 80, 150, 5)),
+    settingRow("行走速度", "点击地面或方向键移动的快慢", range("walkSpeed", 60, 160, 10)),
+    settingRow("显示当前目标", "舞台左上角的黄色目标条", checkbox("showObjective")),
+    settingRow("显示操作提示", "首次进入时的那句提示", checkbox("showTips")),
+    settingRow("提示自动收起", "做过一次行动后隐藏提示", checkbox("autoHideTips")),
+    settingRow("场景画面填充", "画面偏小或留白太多时可以切换", fieldFill),
+    settingRow("高亮可互动点", "靠近时用更亮的标记提示", checkbox("showHotspots")),
+  );
+
+  const actions = document.createElement("div");
+  actions.className = "wg-locations";
+  const reset = button("恢复默认", () => {
+    mapSettings = { ...DEFAULT_SETTINGS };
+    saveSettings();
+    applySettings();
+    field?.destroy();
+    field = undefined;
+    fieldId = undefined;
+    settingsDialog?.close();
+    paintStage();
+    updateNotice("已恢复默认设置。");
+  });
+  actions.append(reset);
+  body.append(actions);
+
+  settingsDialog.append(body);
+  settingsDialog.showModal();
+}
+
 
 async function submitAction(text) {
   const input = stage?.querySelector(id("stage-decision-input"));
@@ -165,17 +366,30 @@ function paintMap() {
   const locations = map.querySelector(".wg-locations");
   city.querySelectorAll("button").forEach((control) => control.remove());
   for (const place of places) {
+    // 一个地点下只要还有可达场景，就算"可前往"；全锁 = 尚未发现。
+    const reachable = place.scenes.some(
+      (scene) => !scene.requires || sceneState.completed.has(scene.requires),
+    );
+    const isCurrent = place.scenes.includes(current);
     const control = button(place.name, () => {
       activePlace = place;
       paintMap();
       map.querySelector("[aria-pressed=true]")?.focus();
     });
-    control.className = "wg-pin";
+    control.className =
+      "wg-pin" +
+      (place === activePlace ? " wg-pin--active" : "") +
+      (isCurrent ? " wg-pin--current" : "") +
+      (reachable ? "" : " wg-pin--locked");
     control.style.left = place.x + "%";
     control.style.top = place.y + "%";
     control.setAttribute("aria-pressed", String(place === activePlace));
-    if (place.scenes.includes(current))
-      control.setAttribute("aria-current", "location");
+    control.title = isCurrent
+      ? `当前位置：${place.name}`
+      : reachable
+        ? `查看 ${place.name} 可以去的场景`
+        : `${place.name}：还没找到能去的由头`;
+    if (isCurrent) control.setAttribute("aria-current", "location");
     city.append(control);
   }
   const heading = document.createElement("h3");
@@ -185,28 +399,53 @@ function paintMap() {
     const here = current?.id === scene.id;
     const permitted =
       !scene.requires || sceneState.completed.has(scene.requires);
-    const control = button(
-      // P0：未解锁的地点不再显示名字——旧文案「西埠三号仓 · 待发现」等于
-      // 把目标直接告诉玩家，玩家照着打字就能绕过按钮的 disabled。
-      (permitted ? scene.name : "？？？") +
-        (here ? " · 当前" : permitted ? " →" : " · 待发现"),
-      async () => {
-        if (control.disabled) return;
-        control.disabled = true;
-        if (await submitAction(sceneAction(scene))) {
-          pendingDestination = scene.id;
-          updateNotice("已前往" + scene.name + "，等待确认抵达。");
-        }
-        map.close();
-      },
-    );
+    const control = document.createElement("button");
+    control.type = "button";
+    control.className = "wg-scene" + (here ? " wg-scene--current" : "");
+    const sceneName = document.createElement("span");
+    sceneName.className = "wg-scene-name";
+    // P0：未解锁的地点不显示真名——旧文案等于把目标直接告诉玩家。
+    sceneName.textContent = permitted ? scene.name : "？？？";
+    const sceneState_ = document.createElement("span");
+    sceneState_.className = "wg-scene-state";
+    sceneState_.textContent = here
+      ? "当前位置"
+      : permitted
+        ? "前往"
+        : lockReasonOf(scene.requires);
+    control.append(sceneName, sceneState_);
+    control.title = here
+      ? "你已经在这里"
+      : permitted
+        ? `前往${scene.name}`
+        : `${scene.name}：${lockReasonOf(scene.requires)}`;
+    control.addEventListener("click", async () => {
+      if (control.disabled) return;
+      control.disabled = true;
+      if (await submitAction(sceneAction(scene))) {
+        pendingDestination = scene.id;
+        updateNotice("已前往" + scene.name + "，等待确认抵达。");
+      }
+      map.close();
+    });
     control.disabled = here || !permitted;
     locations.append(control);
   }
+  const legend = document.createElement("p");
+  legend.className = "wg-map-legend";
+  legend.textContent =
+    "亮色＝可前往 · 暗色＝尚未发现 · 金框＝当前位置；点地点查看它下面的场景。";
   const position = document.createElement("output");
   position.textContent =
     "当前位置 · " + (sceneState.location || "等待剧情确认");
-  locations.append(position);
+  locations.append(legend, position);
+}
+
+/** 把「缺哪个目标」翻译成玩家能看懂的一句话。 */
+function lockReasonOf(requires) {
+  if (!requires) return "";
+  const objective = sceneState.objectives.find((item) => item.id === requires);
+  return objective?.text ? "需先：" + objective.text : "尚未发现线索";
 }
 
 function openMap() {
@@ -528,6 +767,8 @@ function paintStage() {
             onAction: fieldAction,
             isComplete: (goal) => sceneState.completed.has(goal),
             actions: { openMap, focusDialogue },
+            // 玩家可调项透传给场景视图（行走速度、标签大小、热点高亮、画面填充）。
+            settings: { ...mapSettings },
           },
         })
       : null;
@@ -619,13 +860,24 @@ function mount() {
   objectiveEl = document.createElement("span");
   objectiveEl.className = "wg-objective";
   objectiveEl.hidden = true;
-  toolbar.append(
-    button("临州地图", openMap),
-    button("玩法", openHelp),
-    objectiveEl,
-    notice,
-  );
+  const mapButton = button("临州地图", openMap);
+  mapButton.title = "打开临州地图，选择要去的街区";
+  const helpButton = button("玩法", openHelp);
+  helpButton.title = "怎么操作、怎么输入行动";
+  const settingsButton = button("设置", openSettings);
+  settingsButton.title = "字号、画面填充、提示与行走速度";
+  settingsButton.className = "wg-tool-secondary";
+  toolbar.append(mapButton, helpButton, settingsButton, objectiveEl, notice);
   stage.append(toolbar);
+  applySettings();
+  // 首次提示：按设置决定是否显示，做过一次行动后自动收起。
+  if (!mapSettings.showTips) notice.textContent = "";
+  else if (mapSettings.autoHideTips) {
+    window.setTimeout(() => {
+      if (!toolbar || !notice.textContent.startsWith("在下方对话栏")) return;
+      notice.textContent = "";
+    }, 12000);
+  }
   paintStage();
   queueMicrotask(refresh);
 }

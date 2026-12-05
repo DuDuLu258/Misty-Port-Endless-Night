@@ -1,0 +1,343 @@
+﻿/**
+ * UI 预览截图：新建临时会话 → 直接写入 stage/current 与 quests（不调用模型）
+ * → 用无头 Chrome 打开 /session?sid=… 并截图。
+ *
+ * Chrome 必须由外部先启动（Node 直接 spawn Chrome 在部分环境会异常退出）：
+ *
+ *   $prof = '玩家数据\tmp\chrome-profile-preview'
+ *   $p = Start-Process 'C:\Program Files\Google\Chrome\Application\chrome.exe' `
+ *        -ArgumentList '--headless','--disable-gpu','--remote-debugging-port=9333',
+ *        "--user-data-dir=$prof",'--window-size=1440,960','about:blank' -PassThru
+ *   $env:WG_CDP_PORT='9333'; runtime\node.exe tools\ui-preview.mjs --scene backstage
+ *   Stop-Process $p
+ *
+ * 产物默认写到 玩家数据/tmp/ui-shots/（已被 gitignore）。
+ */
+
+import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+const BASE = process.env.WG_BASE ?? "http://127.0.0.1:17836";
+const args = process.argv.slice(2);
+const argOf = (name, fallback) => {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : fallback;
+};
+const OUT = resolve(argOf("--out", "玩家数据/tmp/ui-shots/stage.png"));
+const SCENE = argOf("--scene", "backstage");
+const WIDTH = Number(argOf("--width", "1440"));
+const HEIGHT = Number(argOf("--height", "960"));
+const WAIT = Number(argOf("--wait", "6000"));
+const CLICK = argOf("--click", "");
+const CLICKS = (argOf("--clicks", "") || CLICK).split(",").map((s) => s.trim()).filter(Boolean);
+const EVAL = argOf("--eval-js", "");
+const PROBE = args.includes("--probe");
+const PRESET = argOf("--preset", "");
+const PRESETS = {
+  fill: { fieldFill: "fill", uiScale: 110 },
+  large: { uiScale: 125, markerScale: 125 },
+  minimal: { showTips: false, showObjective: false },
+  slow: { walkSpeed: 70 },
+};
+const CHROME = process.env.WG_CHROME ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const EXTERNAL_PORT = Number(process.env.WG_CDP_PORT ?? 0);
+const PLUGINS = [
+  "pregame", "world-init", "char-creator", "chat-mode-narrator", "scene-stage",
+  "guide", "character-blueprint", "living-world-rules", "branch-reply", "world-ir",
+  "core-quest", "inventory", "wugang-memory", "wugang-offline",
+];
+
+const SCENES = {
+  backstage: { sceneId: "loc-backstage", name: "百乐门后台", placeId: "backstage", npcs: ["npc-shen-man"] },
+  warehouse: { sceneId: "loc-warehouse", name: "西埠三号仓", placeId: "warehouse", npcs: [] },
+  ferry: { sceneId: "loc-ferry", name: "西埠渡口", placeId: "ferry", npcs: ["npc-a-gui"] },
+  "police-desk": { sceneId: "loc-police", name: "巡捕房", placeId: "police-desk", npcs: ["npc-gu-xingzhou"] },
+};
+
+const QUEST = {
+  id: "missing-clerk",
+  name: "寻找周砚生",
+  description: "临州港的理货员两天前寄来旧船票，昨晚没有交班。",
+  status: "active",
+  guidanceVersion: 2,
+  giver: "临州晚报",
+  objectives: [
+    { id: "show-ferry-ticket", text: "把旧船票出示给沈曼", done: true, hintAfter: [], hint: [{ text: "我拿出旧船票给沈曼看。", scene: "backstage" }] },
+    { id: "learn-warehouse-number", text: "查明票边三角孔所指的仓号", done: true, hintAfter: ["show-ferry-ticket"], hint: [{ text: "我问沈曼票边小孔指向哪里。", scene: "backstage" }] },
+    { id: "follow-first-lead", text: "选择先查三号仓的底单或先问西埠的阿鬼", done: false, hintAfter: ["learn-warehouse-number"], hint: [{ text: "我去西埠三号仓查装船底单。", scene: "warehouse" }] },
+    { id: "obtain-warehouse-slip", text: "取得可以核对的装船底单", done: false, hintAfter: ["follow-first-lead"], hint: [{ text: "我查登记桌上的装船底单。", scene: "warehouse" }] },
+    { id: "find-missing-clerk", text: "从阿鬼处取得周砚生的目击证词", done: false, hintAfter: ["follow-first-lead"], hint: [{ text: "我问阿鬼看见的方向。", scene: "ferry" }] },
+  ],
+};
+
+let cookie = "";
+const headers = (extra = {}) => ({
+  "content-type": "application/json",
+  ...(cookie ? { cookie } : {}),
+  ...extra,
+});
+
+async function http(path, init = {}) {
+  const response = await fetch(BASE + path, { ...init, headers: headers(init.headers) });
+  const text = await response.text();
+  for (const raw of response.headers.getSetCookie?.() ?? []) {
+    const pair = raw.split(";")[0];
+    if (pair.startsWith("covel_wugang_player=")) cookie = pair;
+  }
+  return { status: response.status, text };
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitForPort(port) {
+  for (let i = 0; i < 120; i += 1) {
+    await sleep(250);
+    try {
+      const info = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+      if (info.webSocketDebuggerUrl) return info.webSocketDebuggerUrl;
+    } catch {
+      /* 还没起来 */
+    }
+  }
+  return "";
+}
+
+/** 极简 CDP 客户端：够截图用。 */
+async function screenshot(url, outPath, cookies) {
+  let chrome = null;
+  let port = EXTERNAL_PORT;
+  if (!port) {
+    port = 9222 + Math.floor(Math.random() * 500);
+    chrome = spawn(
+      CHROME,
+      [
+        "--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+        "--hide-scrollbars", "--mute-audio",
+        `--remote-debugging-port=${port}`,
+        `--user-data-dir=${resolve(`玩家数据/tmp/chrome-profile-${port}`)}`,
+        `--window-size=${WIDTH},${HEIGHT}`,
+        "about:blank",
+      ],
+      { stdio: "ignore", detached: true, windowsHide: true },
+    );
+    chrome.unref();
+  }
+
+  const wsUrl = await waitForPort(port);
+  if (!wsUrl) {
+    chrome?.kill();
+    throw new Error(
+      EXTERNAL_PORT
+        ? `连不上调试端口 ${port}，请确认 Chrome 已用 --remote-debugging-port=${port} 启动`
+        : "Chrome DevTools 端口没有就绪；请改用外部启动 Chrome 的方式（见文件头注释）",
+    );
+  }
+
+  const ws = new WebSocket(wsUrl);
+  await new Promise((res, rej) => {
+    ws.addEventListener("open", res, { once: true });
+    ws.addEventListener("error", rej, { once: true });
+  });
+
+  let nextId = 1;
+  const pending = new Map();
+  ws.addEventListener("message", (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && pending.has(message.id)) {
+      const { resolve: ok, reject } = pending.get(message.id);
+      pending.delete(message.id);
+      if (message.error) reject(new Error(message.error.message));
+      else ok(message.result);
+    }
+  });
+  const send = (method, params = {}, sessionId) =>
+    new Promise((ok, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve: ok, reject });
+      ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+
+  const { targetInfos } = await send("Target.getTargets");
+  const existing = targetInfos.find((target) => target.type === "page");
+  const targetId =
+    existing?.targetId ?? (await send("Target.createTarget", { url: "about:blank" })).targetId;
+  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+  await send("Page.enable", {}, sessionId);
+  await send("Network.enable", {}, sessionId);
+  // 避免 Chrome 复用上一轮的模块/样式缓存（预览必须看到磁盘上的最新文件）
+  await send("Network.setCacheDisabled", { cacheDisabled: true }, sessionId);
+  await send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false },
+    sessionId,
+  );
+  for (const pair of cookies) {
+    const [name, ...rest] = pair.split("=");
+    await send(
+      "Network.setCookie",
+      { name, value: rest.join("="), domain: "127.0.0.1", path: "/api" },
+      sessionId,
+    );
+  }
+  if (PRESET && PRESETS[PRESET]) {
+    await send(
+      "Page.addScriptToEvaluateOnNewDocument",
+      {
+        source: `try { localStorage.setItem("wugang.map.settings.v1", ${JSON.stringify(
+          JSON.stringify(PRESETS[PRESET]),
+        )}); } catch (error) {}`,
+      },
+      sessionId,
+    );
+  }
+  await send("Page.navigate", { url }, sessionId);
+  await sleep(WAIT);
+  if (CLICKS.length) {
+    await send("Runtime.enable", {}, sessionId);
+    for (const wanted of CLICKS) {
+      const result = await send(
+        "Runtime.evaluate",
+        {
+          expression: `(() => {
+            const wanted = ${JSON.stringify("__WANTED__")};
+            const scopes = [document.querySelector(".wg-map-tools"), document];
+            for (const scope of scopes) {
+              if (!scope) continue;
+              const target = [...scope.querySelectorAll("button")].find(
+                (element) => element.textContent.trim() === wanted,
+              );
+              if (target) {
+                target.click();
+                return "clicked";
+              }
+            }
+            return "not-found";
+          })()`.replace(JSON.stringify("__WANTED__"), JSON.stringify(wanted)),
+          returnByValue: true,
+        },
+        sessionId,
+      );
+      console.log("点击「" + wanted + "」:", result.result?.value);
+      await sleep(900);
+    }
+  }
+
+  if (PROBE) {
+    await send("Runtime.enable", {}, sessionId);
+    const probe = await send(
+      "Runtime.evaluate",
+      {
+        expression: [
+          "(() => {",
+          "  const toolbar = document.querySelector('.wg-map-tools');",
+          "  return JSON.stringify({",
+          "    toolbar: toolbar ? toolbar.innerText : null,",
+          "    buttons: toolbar ? [...toolbar.querySelectorAll('button')].map((b) => b.textContent) : [],",
+          "    dialogs: [...document.querySelectorAll('dialog')].map((d) => ({ cls: d.className, open: d.open, title: d.querySelector('h2') ? d.querySelector('h2').textContent : '' })),",
+          "  });",
+          "})()",
+        ].join("\n"),
+        returnByValue: true,
+      },
+      sessionId,
+    );
+    console.log("probe:", probe.result?.value);
+    await sleep(300);
+  }
+  if (EVAL) {
+    await send("Runtime.enable", {}, sessionId);
+    const evaluated = await send(
+      "Runtime.evaluate",
+      { expression: EVAL, returnByValue: true, awaitPromise: true },
+      sessionId,
+    );
+    console.log("eval result:", JSON.stringify(evaluated.result ?? evaluated));
+    await sleep(300);
+  }
+
+  const shot = await send("Page.captureScreenshot", { format: "png" }, sessionId);
+  mkdirSync(dirname(outPath), { recursive: true });
+  writeFileSync(outPath, Buffer.from(shot.data, "base64"));
+
+  ws.close();
+  chrome?.kill();
+  await sleep(400);
+}
+
+try {
+  const created = JSON.parse(
+    (await http("/api/sessions", {
+      method: "POST",
+      body: JSON.stringify({ worldId: "wugang-changye", locale: "zh-CN", plugins: PLUGINS }),
+    })).text,
+  );
+  const sessionId = created.id;
+  console.log("临时会话:", sessionId);
+
+  // 让临时会话直接进入 playing（否则 UI 停在"准备中/开始冒险"遮罩上，
+  // 看不到舞台）。只改这一条我们刚创建的记录，并带上完整的 setup 状态。
+  const setupDone = {
+    "char-creator/player-init": { state: "done", resolution: "waived", generation: 1, attempts: 1 },
+    pregame: { state: "done", resolution: "waived", generation: 1, attempts: 1 },
+    "scene-stage/seed": { state: "done", resolution: "waived", generation: 1, attempts: 1 },
+    "world-init/schema-gen": { state: "done", resolution: "waived", generation: 1, attempts: 1 },
+  };
+  {
+    const db = new DatabaseSync("玩家数据/data/covel.db");
+    try {
+      if (!sessionId.startsWith("wugang-changye-")) throw new Error("拒绝修改非临时会话");
+      db.prepare("UPDATE sessions SET phase = ?, setup_runtimes = ? WHERE id = ?").run(
+        "playing",
+        JSON.stringify(setupDone),
+        sessionId,
+      );
+      console.log("会话已置为 playing（仅预览用）");
+    } finally {
+      db.close();
+    }
+  }
+
+  const scene = SCENES[SCENE] ?? SCENES.backstage;
+  const stage = {
+    ...scene,
+    variant: "night",
+    variantLabel: { zh: "夜", en: "Night" },
+    source: "none",
+    sourceLabel: { zh: "无背景", en: "No backdrop" },
+    resolved: null,
+    turnId: "preview",
+    enteredTurn: 6,
+    updatedAt: new Date().toISOString(),
+  };
+  console.log(
+    "写入 stage/current:",
+    (
+      await http(`/api/sessions/${sessionId}/plugin-data/scene-stage/stage/current`, {
+        method: "PUT",
+        body: JSON.stringify({ value: stage }),
+      })
+    ).status,
+  );
+  console.log(
+    "写入 quests:",
+    (
+      await http(`/api/sessions/${sessionId}/plugin-data/core-quest/quests/missing-clerk`, {
+        method: "PUT",
+        body: JSON.stringify({ value: QUEST }),
+      })
+    ).status,
+  );
+
+  await screenshot(`${BASE}/session?sid=${encodeURIComponent(sessionId)}`, OUT, cookie ? [cookie] : []);
+  console.log("截图:", OUT);
+
+  console.log(
+    "清理临时会话:",
+    (await http(`/api/sessions/${sessionId}`, { method: "DELETE" })).status,
+  );
+} catch (error) {
+  console.error("预览失败:", error.message);
+  process.exit(1);
+}
