@@ -675,3 +675,27 @@
 .wg-pin:focus-visible {
   outline-offset: 3px;
 }
+/* ── 开场遮罩 / 文本视图下的固定「界面设置」入口 ─────────────── */
+.wg-float-settings {
+  position: fixed;
+  z-index: 60;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  padding: 0.5rem 0.8rem;
+  background: #18262cf2;
+  color: #f8e6c1;
+  border: 1px solid #98794d;
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 14px #0009;
+  font: inherit;
+  font-size: calc(0.82rem * var(--wg-ui-scale, 1));
+  cursor: pointer;
+}
+.wg-float-settings:hover {
+  border-color: #e6bf7d;
+  background-color: #3c3a31;
+}
+.wg-float-settings:focus-visible {
+  outline: 2px solid #ffdc9d;
+  outline-offset: 2px;
+}

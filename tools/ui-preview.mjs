@@ -36,6 +36,7 @@ const KEYS = (argOf("--keys", "") || "").split(",").map((s) => s.trim()).filter(
 const EVAL = argOf("--eval-js", "");
 const PROBE = args.includes("--probe");
 const PRESET = argOf("--preset", "");
+const KEEP_SETUP = args.includes("--keep-setup");
 const PRESETS = {
   fill: { fieldFill: "fill", uiScale: 110 },
   large: { uiScale: 125, markerScale: 125 },
@@ -264,6 +265,8 @@ async function screenshot(url, outPath, cookies) {
           "  return JSON.stringify({",
           "    toolbar: toolbar ? toolbar.innerText : null,",
           "    buttons: toolbar ? [...toolbar.querySelectorAll('button')].map((b) => b.textContent) : [],",
+          "    floatSettings: !!document.querySelector('.wg-float-settings'),",
+          "    buttonRects: toolbar ? [...toolbar.querySelectorAll('button')].map((b) => { const r = b.getBoundingClientRect(); return { text: b.textContent, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; }) : [],",
           "    dialogs: [...document.querySelectorAll('dialog')].map((d) => ({ cls: d.className, open: d.open, title: d.querySelector('h2') ? d.querySelector('h2').textContent : '' })),",
           "    dialogButtons: [...document.querySelectorAll('dialog button')].map((b) => b.textContent.trim()).slice(0, 40),",
           "    storageKeys: Object.keys(localStorage).slice(0, 40),",
@@ -317,6 +320,9 @@ try {
     "world-init/schema-gen": { state: "done", resolution: "waived", generation: 1, attempts: 1 },
   };
   {
+    if (KEEP_SETUP) {
+      console.log("保留 setup 阶段（仅用于查看开场遮罩）");
+    } else {
     const db = new DatabaseSync("玩家数据/data/covel.db");
     try {
       if (!sessionId.startsWith("wugang-changye-")) throw new Error("拒绝修改非临时会话");
@@ -328,6 +334,7 @@ try {
       console.log("会话已置为 playing（仅预览用）");
     } finally {
       db.close();
+    }
     }
   }
 

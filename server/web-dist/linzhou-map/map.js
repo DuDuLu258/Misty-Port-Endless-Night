@@ -141,6 +141,24 @@ function syncToolbarMetrics() {
   stage.style.setProperty("--wg-tools-height", toolbar.offsetHeight + "px");
 }
 
+// 没有舞台视图（开场遮罩 / 文本模式）时的界面设置入口。
+let floatingSettings;
+function ensureFloatingSettings() {
+  if (floatingSettings) return;
+  const control = document.createElement("button");
+  control.type = "button";
+  control.className = "wg-float-settings";
+  control.textContent = "界面设置";
+  control.title = "字号、画面填充、提示等（这些选项在舞台视图生效）";
+  control.addEventListener("click", openSettings);
+  document.body.append(control);
+  floatingSettings = control;
+}
+function removeFloatingSettings() {
+  floatingSettings?.remove();
+  floatingSettings = undefined;
+}
+
 // 引导整改：把「当前目标」常驻在舞台左上角，让玩家随时知道这一阶段要做什么。
 // 数据来自 core-quest 的任务目标（map.js 本来就在轮询它）。
 function updateObjective() {
@@ -1066,6 +1084,10 @@ function mount() {
   const nextStage = session.startsWith("wugang-changye-")
     ? document.querySelector(id("stage-view"))
     : null;
+  // 说明：工具栏挂在舞台视图里，开场遮罩（setup 阶段）和「文本」视图都没有它。
+  // 为了不让玩家找不到「界面设置」，这两种情况下在左下角放一个固定的悬浮入口。
+  if (nextStage || !session) removeFloatingSettings();
+  else ensureFloatingSettings();
   if (session !== sceneState.session) {
     field?.destroy();
     field = undefined;
