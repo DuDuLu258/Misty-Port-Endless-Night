@@ -19,6 +19,29 @@
         },
         "allowed": { "type": "array", "items": { "type": "string" } },
         "directive": { "type": "string" },
+        "playerAction": { "type": "string", "maxLength": 4000 },
+        "origin": { "enum": ["player", "continuation", "manual", "background", "recursive", "resume"] },
+        "pacing": {
+          "type": "object",
+          "required": ["active", "phase", "turnLimit", "offTrackTurns", "stalledTurns", "readyObjectives"],
+          "properties": {
+            "active": { "type": "boolean" },
+            "phase": { "enum": ["observe", "close", "redirect"] },
+            "turnLimit": { "type": "integer", "minimum": 1 },
+            "offTrackTurns": { "type": "integer", "minimum": 0 },
+            "stalledTurns": { "type": "integer", "minimum": 0 },
+            "readyObjectives": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "text"],
+                "properties": { "id": { "type": "string" }, "text": { "type": "string" } },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "sceneGate": {
           "type": "object",
           "required": ["known", "allowed"],

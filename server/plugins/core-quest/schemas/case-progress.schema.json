@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract:case-progress@1",
+  "type": "object",
+  "properties": {
+    "caseProgress": {
+      "type": "object",
+      "required": ["advanced", "readyObjectives"],
+      "properties": {
+        "advanced": { "type": "array", "items": { "type": "string" } },
+        "readyObjectives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "text"],
+            "properties": { "id": { "type": "string" }, "text": { "type": "string" } },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true
+}

@@ -3,6 +3,7 @@ import {
   makeProposal,
   withPendingProposals,
 } from "@covel/plugin-handlers-utils";
+import { isCaseReturnAction, canRestartGuidance } from "../../core-quest/lib/wugang-pacing.js";
 
 const KIND_CONFIG = {
   observe: { icon: "eye", color: "blue" },
@@ -103,6 +104,14 @@ export default function ({ tool, z }) {
           .describe(
             "The one question that the end of this turn's narrative puts to the player",
           ),
+        focus: z.object({
+          relation: z.enum(["mainline", "sidetrack", "unknown"]),
+          progress: z.enum(["advanced", "stalled", "unknown"]),
+          topic: z.string().trim().min(1).max(80),
+          reason: z.string().trim().min(1).max(160),
+        }).optional().describe(
+          "For Wugang pacing: classify this turn against eligible main-case objectives, not keyword mentions. Include topic and a factual reason.",
+        ),
         // The prompt body asks for 3-4. Six is the bound, like the lengths
         // above: an entry over the target is not worth a rejected call.
         prompts: z
@@ -115,7 +124,26 @@ export default function ({ tool, z }) {
       }),
     ),
     execute: async (params, context) => {
+      const investigation = context.inputSlots?.investigation?.value;
+      const pacing = investigation?.pacing;
+      if (pacing && !params.focus)
+        throw new Error("Wugang requires focus: relation (mainline/sidetrack/unknown), topic and reason. Assess the actual narrative, not name mentions.");
+      if (pacing && !params.focus?.progress)
+        throw new Error("Wugang focus requires progress: advanced (a completed action or substantive new information), stalled (no progress/repetition/refusal), or unknown. Explain it in reason; changed wording alone is not progress.");
+      const ready = context.inputSlots?.caseProgress?.value?.readyObjectives ?? pacing?.readyObjectives ?? [];
+      if (pacing?.active && ready.length && !params.prompts.some(p => isCaseReturnAction(p.text, ready, investigation.sceneGate)))
+        throw new Error("Side-branch closure needs at least one executable return action for these ready objectives: " + ready.map(o => o.text).join("; ") + ". Use explicit people and objects; do not offer only more detour questions. Correct the prompts and retry.");
       const now = new Date().toISOString();
+      // The buttons send plain text. Compare with the PREVIOUS committed menu
+      // before this call replaces it; generating another menu is not using it.
+      let hintUsed = false;
+      if (pacing && investigation.origin === "player" && context.store) {
+        const previous = Object.fromEntries((await context.store.listPluginData("message")).map(row => [row.key, row.value]));
+        const normalized = text => typeof text === "string" ? text.normalize("NFKC").trim() : "";
+        const action = normalized(investigation.playerAction);
+        hintUsed = !!action && previous.__turnId !== context.turnId &&
+          Array.from({ length: 6 }, (_, i) => normalized(previous[`prompt${i + 1}Text`])).includes(action);
+      }
       const prompts = params.prompts.slice(0, 6).map((prompt) => {
         // A reply without a kind shows without a tag.
         if (!prompt.kind) return { text: prompt.text };
@@ -168,6 +196,9 @@ export default function ({ tool, z }) {
           scene: params.scene,
           recap: params.recap,
           decision: params.decision,
+          ...(params.focus && { focus: params.focus }),
+          ...(pacing && { hintUsed }),
+          ...(pacing && { guidanceResetAllowed: canRestartGuidance(investigation, hintUsed) }),
           prompts,
         },
         [makeProposal(context, now, "plugin.data.batch", { items })],

@@ -4,6 +4,8 @@ description: >-
 schedule:
   stage: post-turn
 io:
+  output:
+    contract: case-progress@1
   inputs:
     narrative:
       from:

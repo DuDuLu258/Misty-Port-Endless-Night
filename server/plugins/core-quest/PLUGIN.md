@@ -13,6 +13,8 @@ license: MIT
 requires:
   - world-ir-provider@1
 contracts:
+  case-progress@1:
+    schema: ./schemas/case-progress.schema.json
   investigation-intent@1:
     schema: ./schemas/investigation-intent.schema.json
 contributes:

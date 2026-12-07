@@ -20,8 +20,8 @@
  * 保留此文件（而不是删掉 `guard` 声明）是为了改动可逆：需要恢复时把下面的
  * 返回值换回原来的分流逻辑即可。
  *
- * @type {import("@covel/plugin-handlers-utils").PluginFunctionHandler}
+ * @type {import("@covel/plugin-handlers-utils").PluginAgentGuard}
  */
-export default function guard() {
+export default async function guard() {
   return { skip: false };
 }

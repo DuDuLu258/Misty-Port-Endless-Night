@@ -262,7 +262,32 @@
   right: 0;
   top: 6.35rem;
   padding: 0 0.85rem 1.1rem 0.3rem;
-  align-items: end;
+  align-items: center;
+}
+.wg-playing-field [data-testid="stage-dialog"] > .ui-stage-panel {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.wg-playing-field [data-testid="stage-dialog"] .relative.flex.flex-col {
+  padding: 1.25rem 1.4rem;
+}
+.wg-playing-field [data-testid="stage-dialog-speaker"] {
+  /* Keep the name inside the scrollable panel, above the dialogue text. */
+  position: static;
+  align-self: flex-start;
+  max-width: 100%;
+  margin-bottom: 0.4rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: clamp(14px, 1vw, 18px);
+  line-height: 1.5;
+}
+.wg-playing-field [data-testid="stage-dialog"] p[aria-live] {
+  font-size: clamp(20px, 1.5vw, 26px);
+  line-height: 1.85;
+  min-height: 5.55em;
+  overflow-wrap: anywhere;
 }
 .wg-playing-field [data-testid="stage-choices"] .sm\:grid-cols-2 {
   grid-template-columns: minmax(0, 1fr);

@@ -5,6 +5,19 @@
     "scene": { "type": "string", "minLength": 1 },
     "recap": { "type": "string", "minLength": 1 },
     "decision": { "type": "string", "minLength": 1 },
+    "focus": {
+      "type": "object",
+      "required": ["relation", "progress", "topic", "reason"],
+      "properties": {
+        "relation": { "enum": ["mainline", "sidetrack", "unknown"] },
+        "progress": { "enum": ["advanced", "stalled", "unknown"] },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 160 }
+      },
+      "additionalProperties": false
+    },
+    "hintUsed": { "type": "boolean" },
+    "guidanceResetAllowed": { "type": "boolean" },
     "prompts": {
       "type": "array",
       "minItems": 3,

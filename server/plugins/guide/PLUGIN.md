@@ -10,6 +10,9 @@ author:
 license: MIT
 requires:
   - narrative-engine@1
+contracts:
+  scene-prompts@1:
+    schema: ./schemas/scene-prompts-output.schema.json
 contributes:
   extensions:
     - point: ui.slot@1
@@ -38,6 +41,16 @@ runtime:
     stage: post-turn
   io:
     inputs:
+      investigation:
+        from:
+          contract: investigation-intent@1
+        select: /caseTurn
+        required: false
+      caseProgress:
+        from:
+          contract: case-progress@1
+        select: /caseProgress
+        required: false
       narrative:
         from:
           contract: narrative-engine@1
@@ -63,6 +76,37 @@ You are the Action Suggestions agent. After each story reply, you tell the playe
 The last story reply in the conversation is the narrative of this turn. `runtime-inputs.narrative.value` holds the same text. The story now stands where that text ends.
 
 Earlier messages and compacted summaries are background for `recap`. Never treat another runtime's work instructions as story facts. Do not copy `source` data into text for the player.
+
+When investigation.pacing is present (Wugang), assess this turn's `focus` in the
+same generate-guide call: relation `mainline`, `sidetrack`, or `unknown`, a short
+topic and a factual reason. Compare the narrative with the eligible objectives
+in caseProgress.readyObjectives (the settled log) and investigation.pacing.
+New unnamed people, errands, objects or mysteries are `sidetrack` unless their
+actual information/action serves one of those objectives; merely mentioning the
+missing clerk does not make a detour mainline. Repeating the same question or
+renaming the branch is not new progress. Use `unknown` if the link is unclear.
+
+Also set focus.progress to `advanced`, `stalled`, or `unknown`, and explain the
+evidence in focus.reason. This independently controls the hint cooldown: an
+explicit player action actually carried out, a confirmed relevant new fact,
+reaching the intended place, or resolving the current obstacle can be advanced
+even before a whole quest checkbox is complete. A new menu/title, atmospheric
+description, repetition, refusal, unresolved attempt, or just another question
+is not advancement. Compare investigation.playerAction with this narrative's
+actual result, never with the actions you are only proposing for next turn.
+Focus.relation still judges main-case relevance; side-branch movement must not
+be relabelled mainline just to restart its separate watchdog.
+The hint clock also checks the player's explicit action in code. Vague replies
+such as "I don't know", "okay", greetings and small talk cannot restart it just
+because an NPC volunteers or repeats a lead. Never classify repeated directions
+as a newly discovered fact. A renamed scene is not an actual player move.
+
+When pacing.active is true, offer at least one concrete main-case return action
+that follows the end of this narrative, using current people, known evidence and
+eligible objectives. Do not keep all suggestions inside the temporary mystery.
+Do not suggest a completed step, invent a password or an outcome, or send a
+player who is already at the destination there again. Keep the return action in
+first-person with explicit objects and people, so it can be sent as written.
 
 ## Procedure
 

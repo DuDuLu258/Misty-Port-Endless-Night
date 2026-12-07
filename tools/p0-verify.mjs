@@ -189,8 +189,25 @@ check("allowed 列表与解锁条件一致", () => {
 });
 
 console.log("\n[P0-2] 对话不再整段短路");
-check("guard 不再接管任何回合", () => {
-  assert.deepEqual(guard({ playerMessage: "我问她票边长什么样" }), { skip: false });
+await checkAsync("guard 返回异步结果并放行叙事", async () => {
+  const result = guard({ playerMessage: "我问她票边长什么样" });
+  assert.equal(typeof result?.then, "function");
+  assert.deepEqual(await result, { skip: false });
+});
+await checkAsync("当前运行内核能调用叙事 guard", async () => {
+  const { executeAgentGuard } = await import("../server/node_modules/@covel/runtime/src/agent-loop/turn-agent-guard.js");
+  const manifest = { name: "chat-mode-narrator", pluginId: "chat-mode-narrator", description: "Guard compatibility check", stage: "narrative", runtimeType: "agent" };
+  const result = await executeAgentGuard({
+    manifest,
+    input: { sessionId: "guard-check", turnId: "guard-check", playerMessage: "", origin: "continuation" },
+    loaded: { manifest, guard },
+    deps: {},
+    executionContext: { executionId: "guard-check", origin: "continuation", countPolicy: "none" },
+    createRecursiveCall: () => async () => { throw new Error("Unexpected recursive call"); },
+    recursionDepth: 0,
+    startTime: Date.now(), runId: "guard-check", timeoutMs: 1000,
+  });
+  assert.equal(result, undefined);
 });
 check("chat 回合的 directive 含反重复条款", () => {
   const result = plan(["show-ferry-ticket", "learn-warehouse-number", "follow-first-lead"], "你好。");

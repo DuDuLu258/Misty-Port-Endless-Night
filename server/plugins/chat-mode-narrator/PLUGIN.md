@@ -207,6 +207,14 @@ When `tabletopCheck.value` in `<runtime-inputs>` contains `Settled tabletop chec
 
 ## Writing Rules
 
+When `investigation.value.pacing.active` is true, follow its appended side-branch
+closure directive. Respond to the present exchange, close the temporary thread
+and bridge to an eligible case action without inventing player decisions or
+completing objectives outside `allowed`. This is a bounded exception to ordinary
+chat's ban on introducing a next-step direction, not permission to reveal hidden
+facts, invent shared memories/passwords or grant evidence. Do not introduce a new
+unrelated mystery to replace the closed one.
+
 - Narrative person setting: {{ userSettings.narrativePerson }}. Follow this request's concrete instruction for the selected perspective, keeping the player character's limited viewpoint.
 - This setting applies to narration only. Direct dialogue keeps each speaker's own "I/you"; the player's input pronouns do not change the setting.
 - In every perspective, never invent the player's unexpressed decisions, actions, speech, or thoughts. Setting changes apply to subsequent narration without rewriting history.
