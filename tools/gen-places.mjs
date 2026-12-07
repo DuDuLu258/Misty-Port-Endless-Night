@@ -110,7 +110,7 @@ export function matchLocation(location) {
 `;
 
 if (process.argv.includes("--check")) {
-  const current = readFileSync(TARGET, "utf8");
+  const current = readFileSync(TARGET, "utf8").replace(/\r\n/g, "\n");
   if (current === output) {
     console.log("places.js 与世界数据同步");
     process.exit(0);

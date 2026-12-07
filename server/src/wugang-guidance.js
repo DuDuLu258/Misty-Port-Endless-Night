@@ -15,7 +15,7 @@ import {
 const mainQuestId = "missing-clerk";
 const questPlugin = "core-quest";
 const questNamespace = "quests";
-const guidanceVersion = 2;
+const guidanceVersion = 3;
 const progressPlugins = ["world-ir", questPlugin];
 // 引导整改：框架自带的默认值是 20 回合，对"试玩十分钟"来说等于永远不出提示。
 // 这里把**产品默认**降到 3 回合；玩家在「设置 → 剧情提示」里存过的值仍然优先
@@ -44,6 +44,12 @@ const stageSchema = z.object({
   name: z.string().optional(),
   turnId: z.string().optional(),
   updatedAt: z.iso.datetime().optional()
+});
+const guidanceClockSchema = z.object({
+  lastSettledTurn: z.number().int().nonnegative().optional(),
+  guidanceClockVersion: z.number().int().nonnegative().optional(),
+  lastStoryProgressTurn: z.number().int().nonnegative().optional(),
+  lastHintUsedTurn: z.number().int().nonnegative().optional()
 });
 function isWugangSession(session) {
   return productWorldId() === "wugang-changye" && session.worldId === "wugang-changye";
@@ -78,17 +84,31 @@ function wugangChoices(quest, turn, sceneEnteredTurn = 0, turnLimit = STALLED_TU
     }));
   });
 }
+function currentGuideChoices(data, latestTurnId) {
+  if (!latestTurnId || data.__turnId !== latestTurnId) return [];
+  const seen = new Set();
+  const choices = [];
+  for (let n = 1; n <= 6; n++) {
+    const value = data[`prompt${n}Text`];
+    if (typeof value !== "string") continue;
+    const text = value.trim();
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    choices.push({ id: `wugang:scene:${latestTurnId}:${n}`, text });
+  }
+  return choices;
+}
 async function readWugangChoices(store, session) {
   if (!isWugangSession(session) || session.status !== "active" || session.phase !== "playing")
     return [];
-  const [questRow, stageRow, settings, placeRows] = await Promise.all([
+  const [questRow, stageRow, settings, placeRows, pacingRow] = await Promise.all([
     store.getPluginData(session.id, questPlugin, questNamespace, mainQuestId),
     store.getPluginData(session.id, "scene-stage", "stage", "current"),
     store.listServerSettings(),
-    // 地点表以世界数据为准；旧存档没有导入数据时为 null（回退内置常量）。
     typeof store.listPluginData === "function"
       ? store.listPluginData(session.id, "core-quest", "places").catch(() => [])
-      : Promise.resolve([])
+      : Promise.resolve([]),
+    store.getPluginData(session.id, questPlugin, "pacing", "state")
   ]);
   const places = normalizePlaceRecords(placeRows ?? []) ?? undefined;
   const storedLimit = settings.find(
@@ -98,6 +118,7 @@ async function readWugangChoices(store, session) {
   if (session.completedPlayerTurns < turnLimit) return [];
   const quest = questSchema.safeParse(questRow?.value).data;
   const stage = stageSchema.safeParse(stageRow?.value).data;
+  const clock = guidanceClockSchema.safeParse(pacingRow?.value).data;
   let enteredTurn = stage?.enteredTurn ?? 0;
   if (stage?.enteredTurn === void 0 && stage?.updatedAt && quest) {
     const [ledger, playerResults] = await Promise.all([
@@ -118,12 +139,31 @@ async function readWugangChoices(store, session) {
       earlierTurns + (playerResults.length > 0 ? 1 : 0)
     );
   }
-  return wugangChoices(
+  const cooldownFloor = Math.max((clock?.lastSettledTurn ?? 0) > 0 ? 0 : enteredTurn,
+    clock?.guidanceClockVersion === 2 ? clock.lastStoryProgressTurn ?? 0 : 0,
+    clock?.lastHintUsedTurn ?? 0);
+  const eligible = wugangChoices(
     quest,
     session.completedPlayerTurns,
-    enteredTurn,
-    turnLimit,
-    resolvePlaceId(stage, places)
+    cooldownFloor,
+    turnLimit
+  );
+  // Scene tags select authored in-place actions, not whether the player may
+  // receive a current, model-written direction to another unlocked location.
+  if (!eligible.length && !wugangChoices(quest, session.completedPlayerTurns, cooldownFloor, turnLimit).length) return [];
+  // Keep the authored stall clock, but show actions from the latest narrative.
+  const [guideRows, latestResults] = await Promise.all([
+    store.listPluginData(session.id, "guide", "message"),
+    store.queryTurnResults(session.id, {
+      origins: ["player", "continuation"],
+      commitStatus: "committed",
+      newestFirst: true,
+      limit: 1
+    })
+  ]);
+  return currentGuideChoices(
+    Object.fromEntries(guideRows.map(({ key, value }) => [key, value])),
+    latestResults[0]?.turnId
   );
 }
 
@@ -141,18 +181,20 @@ function resolvePlaceId(stage, places) {
 }
 async function prepareWugangGuidance(store, session, worldsDirs) {
   if (!isWugangSession(session)) return session;
-  const row = await store.getPluginData(
-    session.id,
-    questPlugin,
-    questNamespace,
-    mainQuestId
-  );
+  const [row, pacingRow, settings] = await Promise.all([
+    store.getPluginData(session.id, questPlugin, questNamespace, mainQuestId),
+    store.getPluginData(session.id, questPlugin, "pacing", "config"),
+    store.listServerSettings()
+  ]);
+  const storedLimit = settings.find(({ key }) => key === WUGANG_GUIDANCE_SERVER_SETTING.key)?.value;
+  const turnLimit = WUGANG_GUIDANCE_SERVER_SETTING.schema.safeParse(storedLimit).data ?? STALLED_TURNS_DEFAULT;
+  const needsPacingConfig = pacingRow?.value?.turnLimit !== turnLimit;
   const oldQuest = questSchema.safeParse(row?.value).data;
   const needsObjectives = oldQuest?.guidanceVersion !== guidanceVersion;
   const missingPlugins = progressPlugins.filter(
     (id) => !session.activePlugins.includes(id)
   );
-  if (!needsObjectives && !missingPlugins.length) return session;
+  if (!needsObjectives && !missingPlugins.length && !needsPacingConfig) return session;
   const worldRoot = needsObjectives ? await resolveWorldRoot("wugang-changye", worldsDirs) : null;
   const questPath = worldRoot ? await resolveContainedPath(worldRoot, "data/quests.yaml", {
     rejectSymlinks: true
@@ -161,6 +203,14 @@ async function prepareWugangGuidance(store, session, worldsDirs) {
   if (needsObjectives && !seed) return session;
   const activePlugins = [...session.activePlugins, ...missingPlugins];
   await store.withTransaction(async (tx) => {
+    if (needsPacingConfig) {
+      const now = new Date().toISOString();
+      await tx.setPluginData({
+        id: pacingRow?.id ?? randomUUID(), sessionId: session.id,
+        pluginId: questPlugin, namespace: "pacing", key: "config",
+        value: { turnLimit }, createdAt: pacingRow?.createdAt ?? now, updatedAt: now
+      });
+    }
     if (seed) {
       const byId = new Map(
         oldQuest?.objectives.map((objective) => [objective.id, objective])
@@ -200,6 +250,7 @@ async function prepareWugangGuidance(store, session, worldsDirs) {
   return { ...session, activePlugins };
 }
 export {
+  currentGuideChoices,
   prepareWugangGuidance,
   readWugangChoices,
   wugangChoices

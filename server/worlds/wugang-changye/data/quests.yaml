@@ -2,7 +2,7 @@
   name: 寻找周砚生
   description: 临州港的理货员两天前寄来旧船票，昨晚没有交班。循票找到他的最后一站。
   status: active
-  guidanceVersion: 2
+  guidanceVersion: 3
   giver: 临州晚报
   objectives:
     - id: show-ferry-ticket

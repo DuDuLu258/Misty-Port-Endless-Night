@@ -1,5 +1,5 @@
 /**
- * 一次性验证：老存档（guidanceVersion 1）在下次行动时会被迁移到 v2，
+ * 一次性验证：老存档（guidanceVersion 1）在下次行动时会被迁移到 v3，
  * 并且新的 hint 带上了 scene 标签（提示按场景过滤的前提）。
  *
  * 做法：新建临时存档 → 把它的 quests 覆写成 v1 形态 → 发一句话触发迁移
@@ -106,7 +106,7 @@ try {
 
   const migrated = await json(`/api/sessions/${sessionId}/plugin-data/core-quest/quests/missing-clerk`);
   const quest = migrated.value;
-  check("迁移后 guidanceVersion 升到 2", quest.guidanceVersion === 2, JSON.stringify(quest.guidanceVersion));
+  check("迁移后 guidanceVersion 升到 3", quest.guidanceVersion === 3, JSON.stringify(quest.guidanceVersion));
   const hints = (quest.objectives ?? []).flatMap((o) => o.hint ?? []);
   check(
     "迁移后的 hint 带上了 scene 标签",

@@ -24,7 +24,7 @@
  * 写成同步函数会让整个 chat-mode-narrator runtime 直接失败
  * （`guard(...).then is not a function`），表现为每回合都没有正文。
  *
- * @type {import("@covel/plugin-handlers-utils").PluginFunctionHandler}
+ * @type {import("@covel/plugin-handlers-utils").PluginAgentGuard}
  */
 export default async function guard() {
   return { skip: false };

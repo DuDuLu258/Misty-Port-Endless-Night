@@ -1,5 +1,6 @@
 import { planInvestigation, wugangCaseId } from "../../lib/wugang-intent.js";
 import { normalizePlaceRecords } from "../../lib/wugang-places.js";
+import { planCasePacing } from "../../lib/wugang-pacing.js";
 
 /**
  * 读取建存档时导入的地点表（世界数据 `places@1`）。
@@ -41,27 +42,39 @@ async function recentAssistantTexts(ctx) {
     return [];
   }
 }
-
 export default async function handler(ctx) {
   if (ctx.world?.worldRecord?.id !== "wugang-changye")
     return { outcome: "success", value: {} };
-  const quest = await ctx.store.getPluginData("quests", wugangCaseId);
-  const history = await recentAssistantTexts(ctx);
-  // 当前场景（来自 scene-stage 的 scene-context@1）；缺失时按"位置未知"处理。
-  const scene = ctx.inputs?.scene?.value;
-  // 地点表以世界数据为准（places@1），没有导入数据时 lib 自动回退常量。
-  const places = await importedPlaces(ctx);
+  const [quest, history, places, state, config, session] = await Promise.all([
+    ctx.store.getPluginData("quests", wugangCaseId),
+    recentAssistantTexts(ctx),
+    importedPlaces(ctx),
+    ctx.store.getPluginData("pacing", "state"),
+    ctx.store.getPluginData("pacing", "config"),
+    ctx.store.getSession?.() ?? { completedPlayerTurns: Math.max(0, (ctx.logicalTurn ?? 1) - 1) },
+  ]);
+  const intent = planInvestigation(
+    quest?.value, ctx.playerMessage, ctx.execution?.origin,
+    history, ctx.inputs?.scene?.value, places,
+  );
+  const recovery = planCasePacing({
+    quest: quest?.value,
+    state: state?.value,
+    completedTurns: session.completedPlayerTurns,
+    limit: config?.value?.turnLimit,
+    origin: ctx.execution?.origin,
+    intent,
+  });
   return {
     outcome: "success",
     value: {
-      caseTurn: planInvestigation(
-        quest?.value,
-        ctx.playerMessage,
-        ctx.execution?.origin,
-        history,
-        scene,
-        places,
-      ),
+      caseTurn: {
+        ...intent,
+        playerAction: String(ctx.playerMessage ?? "").slice(0, 4000),
+        origin: ctx.execution?.origin ?? "continuation",
+        pacing: recovery.pacing,
+        directive: [intent.directive, recovery.directive].filter(Boolean).join("\n"),
+      },
     },
   };
 }

@@ -5,6 +5,7 @@ import {
 } from "@covel/plugin-handlers-utils";
 
 import upsertQuests from "../../lib/upsert-quests.js";
+import { caseProgress } from "../../lib/wugang-pacing.js";
 import { MAX_QUESTS, questUpdatesFromWorldIR } from "../../lib/world-ir.js";
 import {
   planInvestigation,
@@ -24,8 +25,9 @@ export default async function handler(ctx) {
     .map((row) => row.value?.name)
     .filter((name) => typeof name === "string" && name.trim());
   let all = questUpdatesFromWorldIR(ctx.inputs?.worldIR?.value, known);
+  let mainQuest;
   if (ctx.world?.worldRecord?.id === "wugang-changye") {
-    const mainQuest = rows.find(
+    mainQuest = rows.find(
       ({ value }) => value?.id === wugangCaseId,
     )?.value;
     const allowed =
@@ -40,11 +42,12 @@ export default async function handler(ctx) {
     );
   }
   const quests = all.slice(0, MAX_QUESTS);
+  const progress = mainQuest ? caseProgress(mainQuest, quests) : undefined;
   const notRecorded = all.length - quests.length;
   if (!quests.length)
     return {
       outcome: "success",
-      value: { upserted: 0, created: 0, advanced: 0, quests: [] },
+      value: { upserted: 0, created: 0, advanced: 0, quests: [], ...(progress && { caseProgress: progress }) },
     };
   const result = await upsertQuests({ quests }, ctx);
   // S3 审计：把本回合实际落账的目标 id 一并写进 runtime 输出，落进
@@ -58,6 +61,7 @@ export default async function handler(ctx) {
       value: {
         ...getToolContent(result),
         committedObjectives,
+        ...(progress && { caseProgress: progress }),
         ...(notRecorded > 0 && {
           notRecorded,
           note: `${notRecorded} quest update(s) were not recorded: a turn records at most ${MAX_QUESTS}.`,
